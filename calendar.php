@@ -1454,7 +1454,17 @@ renderHeader('Kalendář', false, true);
                             </div>
                         </div>
                         <input type="hidden" id="eventStart" value="">
-                        <div class="form-text">Délka je vždy 60 minut.</div>
+                        <div class="form-text" id="eventDurationHint">Délka je vždy 60 minut.</div>
+                    </div>
+
+                    <div class="mb-2 d-none" id="eventDurationWrap">
+                        <label for="eventDuration" class="form-label fw-semibold">Délka události</label>
+                        <select id="eventDuration" class="form-select">
+                            <option value="15">15 minut</option>
+                            <option value="30">30 minut</option>
+                            <option value="45">45 minut</option>
+                            <option value="60" selected>60 minut</option>
+                        </select>
                     </div>
 
                     <details class="event-advanced mt-3" id="eventAdvanced">
@@ -1566,6 +1576,17 @@ renderHeader('Kalendář', false, true);
                             </div>
                         </div>
 
+                        <div class="mb-3">
+                            <label for="lockDuration" class="form-label fw-semibold">Délka uzamčení</label>
+                            <select id="lockDuration" class="form-select">
+                                <option value="15">15 minut</option>
+                                <option value="30">30 minut</option>
+                                <option value="45">45 minut</option>
+                                <option value="60" selected>60 minut</option>
+                                <option value="custom">Vlastní (zadám „Do“)</option>
+                            </select>
+                        </div>
+
                         <div class="mb-2">
                             <label for="lockEndDate" class="form-label fw-semibold">Do</label>
                             <div class="row g-2">
@@ -1663,6 +1684,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const eventHourInput = document.getElementById('eventHour');
     const eventMinuteInput = document.getElementById('eventMinute');
     const eventStartInput = document.getElementById('eventStart');
+    const eventDurationWrap = document.getElementById('eventDurationWrap');
+    const eventDurationInput = document.getElementById('eventDuration');
+    const eventDurationHint = document.getElementById('eventDurationHint');
     const eventRepeatModeInput = document.getElementById('eventRepeatMode');
     const eventRepeatUntilWrap = document.getElementById('eventRepeatUntilWrap');
     const eventRepeatUntilInput = document.getElementById('eventRepeatUntil');
@@ -1677,6 +1701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lockStartDateInput = document.getElementById('lockStartDate');
     const lockStartHourInput = document.getElementById('lockStartHour');
     const lockStartMinuteInput = document.getElementById('lockStartMinute');
+    const lockDurationInput = document.getElementById('lockDuration');
     const lockEndDateInput = document.getElementById('lockEndDate');
     const lockEndHourInput = document.getElementById('lockEndHour');
     const lockEndMinuteInput = document.getElementById('lockEndMinute');
@@ -2148,6 +2173,34 @@ document.addEventListener('DOMContentLoaded', () => {
         return document.querySelector('input[name="eventTitleType"]:checked')?.value || 'training';
     }
 
+    function titleTypeAllowsCustomDuration(type) {
+        return type === 'consultation' || type === 'other';
+    }
+
+    function getSelectedEventDuration() {
+        if (!titleTypeAllowsCustomDuration(getSelectedEventTitleType())) {
+            return 60;
+        }
+        const value = Number(eventDurationInput?.value || 60);
+        return [15, 30, 45, 60].includes(value) ? value : 60;
+    }
+
+    function setEventDurationFromEvent(event) {
+        if (!eventDurationInput) {
+            return;
+        }
+        let duration = 60;
+        if (event) {
+            const startDate = fromSqlDateTime(event.starts_at);
+            const endDate = fromSqlDateTime(event.ends_at);
+            const diff = Math.round((endDate - startDate) / 60000);
+            if ([15, 30, 45, 60].includes(diff)) {
+                duration = diff;
+            }
+        }
+        eventDurationInput.value = String(duration);
+    }
+
     function setSelectedEventTitleType(type) {
         const target = document.querySelector(`input[name="eventTitleType"][value="${type}"]`) || document.querySelector('input[name="eventTitleType"][value="training"]');
         if (target) {
@@ -2324,6 +2377,39 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function updateLockDurationFromControls() {
+        if (!lockDurationInput) {
+            return;
+        }
+        const start = lockRangeStartInput.value ? new Date(lockRangeStartInput.value) : null;
+        const end = lockRangeEndInput.value ? new Date(lockRangeEndInput.value) : null;
+        if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+            lockDurationInput.value = 'custom';
+            return;
+        }
+        const diff = Math.round((end - start) / 60000);
+        lockDurationInput.value = [15, 30, 45, 60].includes(diff) ? String(diff) : 'custom';
+    }
+
+    function applyLockDurationToEnd() {
+        if (!lockDurationInput || lockDurationInput.value === 'custom') {
+            return;
+        }
+        syncLockRangeFromControls();
+        if (!lockRangeStartInput.value) {
+            return;
+        }
+        const start = new Date(lockRangeStartInput.value);
+        if (Number.isNaN(start.getTime())) {
+            return;
+        }
+        const end = new Date(start.getTime() + Number(lockDurationInput.value) * 60000);
+        lockEndDateInput.value = toDateKey(end);
+        lockEndHourInput.value = String(end.getHours()).padStart(2, '0');
+        lockEndMinuteInput.value = String(end.getMinutes()).padStart(2, '0');
+        syncLockRangeFromControls();
+    }
+
     function setLockRangeControls(startDate, endDate) {
         const snappedStart = snapDateToQuarterHour(startDate);
         let snappedEnd = snapDateToQuarterHour(endDate);
@@ -2349,6 +2435,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         syncLockRangeFromControls();
+        updateLockDurationFromControls();
     }
 
     function setRepeatControlsEnabled(enabled) {
@@ -2481,6 +2568,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         eventTrainingFields.classList.toggle('d-none', lockMode);
         lockFields.classList.toggle('d-none', !lockMode);
+
+        const canChooseDuration = !lockMode && titleTypeAllowsCustomDuration(selectedType);
+        if (eventDurationWrap) {
+            eventDurationWrap.classList.toggle('d-none', !canChooseDuration);
+        }
+        if (eventDurationHint) {
+            eventDurationHint.classList.toggle('d-none', lockMode || canChooseDuration);
+        }
+        if (!canChooseDuration && eventDurationInput) {
+            eventDurationInput.value = '60';
+        }
+
         if (eventAthleteFields) {
             eventAthleteFields.classList.toggle('d-none', lockMode || isGroupLesson);
         }
@@ -3215,6 +3314,7 @@ document.addEventListener('DOMContentLoaded', () => {
             activeLockSeriesId = '';
             eventIdInput.value = event.id;
             setSelectedEventTitleType(inferTitleTypeFromEvent(event));
+            setEventDurationFromEvent(event);
             eventAthleteInput.value = event.athlete_id ? String(event.athlete_id) : '';
             eventSecondAthleteInput.value = event.second_athlete_id ? String(event.second_athlete_id) : '';
             eventCustomTitleInput.value = event.custom_title || '';
@@ -3280,6 +3380,7 @@ document.addEventListener('DOMContentLoaded', () => {
             activeLockSeriesId = '';
             eventIdInput.value = '';
             setSelectedEventTitleType('training');
+            setEventDurationFromEvent(null);
             eventAthleteInput.value = '';
             eventSecondAthleteInput.value = '';
             eventCustomTitleInput.value = '';
@@ -3352,12 +3453,15 @@ document.addEventListener('DOMContentLoaded', () => {
         syncEventStartFromControls();
         refreshMakeupSuggestion();
     });
-    lockStartDateInput.addEventListener('change', syncLockRangeFromControls);
-    lockStartHourInput.addEventListener('change', syncLockRangeFromControls);
-    lockStartMinuteInput.addEventListener('change', syncLockRangeFromControls);
-    lockEndDateInput.addEventListener('change', syncLockRangeFromControls);
-    lockEndHourInput.addEventListener('change', syncLockRangeFromControls);
-    lockEndMinuteInput.addEventListener('change', syncLockRangeFromControls);
+    lockStartDateInput.addEventListener('change', () => { syncLockRangeFromControls(); applyLockDurationToEnd(); });
+    lockStartHourInput.addEventListener('change', () => { syncLockRangeFromControls(); applyLockDurationToEnd(); });
+    lockStartMinuteInput.addEventListener('change', () => { syncLockRangeFromControls(); applyLockDurationToEnd(); });
+    lockEndDateInput.addEventListener('change', () => { syncLockRangeFromControls(); updateLockDurationFromControls(); });
+    lockEndHourInput.addEventListener('change', () => { syncLockRangeFromControls(); updateLockDurationFromControls(); });
+    lockEndMinuteInput.addEventListener('change', () => { syncLockRangeFromControls(); updateLockDurationFromControls(); });
+    if (lockDurationInput) {
+        lockDurationInput.addEventListener('change', applyLockDurationToEnd);
+    }
     eventRepeatModeInput.addEventListener('change', updateRepeatControls);
     eventIsMakeupInput.addEventListener('change', () => {
         if (eventIsMakeupInput.checked) {
@@ -3610,6 +3714,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 location: eventLocationInput.value.trim(),
                 color_key: normalizeColorKey(eventColorInput.value),
                 starts_at: startsAt,
+                duration_minutes: getSelectedEventDuration(),
                 is_makeup_session: isMakeupSession,
                 is_free_session: eventIsFreeInput.checked,
                 repeat_mode: repeatMode,
@@ -3652,6 +3757,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 location: eventLocationInput.value.trim(),
                 color_key: normalizeColorKey(eventColorInput.value),
                 starts_at: eventStartInput.value,
+                duration_minutes: getSelectedEventDuration(),
                 is_makeup_session: eventIsMakeupInput.checked,
                 is_free_session: eventIsFreeInput.checked,
                 repeat_mode: 'none',

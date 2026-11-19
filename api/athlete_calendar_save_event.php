@@ -49,12 +49,18 @@ if (!$start) {
     exit;
 }
 
-$end = clone $start;
-$end->modify('+60 minutes');
-
 if (!in_array($titleType, ['training', 'consultation', 'other'], true)) {
     $titleType = 'training';
 }
+
+// Kratší délku (15/30/45 min) povolujeme jen u typů "Konzultační hodina" a "Jiné"; trénink má vždy 60 minut.
+$durationMinutes = (int)($input['duration_minutes'] ?? 60);
+if (!in_array($durationMinutes, [15, 30, 45, 60], true) || !in_array($titleType, ['consultation', 'other'], true)) {
+    $durationMinutes = 60;
+}
+
+$end = clone $start;
+$end->modify('+' . $durationMinutes . ' minutes');
 
 $titleLabels = [
     'training' => 'Trénink',

@@ -143,6 +143,12 @@ if (!in_array($titleType, ['training', 'consultation', 'other', 'group_lesson'],
     $titleType = 'training';
 }
 
+// Kratší délku (15/30/45 min) povolujeme jen u typů "Konzultační hodina" a "Jiné"; tréninky a skupinové lekce mají vždy 60 minut.
+$durationMinutes = (int)($input['duration_minutes'] ?? 60);
+if (!in_array($durationMinutes, [15, 30, 45, 60], true) || !in_array($titleType, ['consultation', 'other'], true)) {
+    $durationMinutes = 60;
+}
+
 $titleLabels = [
     'training' => 'Trénink',
     'consultation' => 'Konzultační hodina',
@@ -161,7 +167,7 @@ if (!$start) {
 }
 
 $end = clone $start;
-$end->modify('+60 minutes');
+$end->modify('+' . $durationMinutes . ' minutes');
 
 if ($athleteId <= 0 && $customTitle === '') {
     echo json_encode(['success' => false, 'error' => 'Vyberte sportovce nebo vyplňte vlastní název']);
@@ -739,7 +745,7 @@ if ($eventId > 0) {
                 }
 
                 $occurrenceEnd = clone $cursor;
-                $occurrenceEnd->modify('+60 minutes');
+                $occurrenceEnd->modify('+' . $durationMinutes . ' minutes');
 
                 $occurrenceStartSql = $cursor->format('Y-m-d H:i:s');
                 $occurrenceEndSql = $occurrenceEnd->format('Y-m-d H:i:s');
@@ -961,7 +967,7 @@ try {
 
     foreach ($occurrences as $occurrenceStart) {
         $occurrenceEnd = clone $occurrenceStart;
-        $occurrenceEnd->modify('+60 minutes');
+        $occurrenceEnd->modify('+' . $durationMinutes . ' minutes');
 
         $occurrenceStartSql = $occurrenceStart->format('Y-m-d H:i:s');
         $occurrenceEndSql = $occurrenceEnd->format('Y-m-d H:i:s');

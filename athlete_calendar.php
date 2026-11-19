@@ -1424,7 +1424,7 @@ renderAthleteHeader('Můj kalendář', false, true);
                                 </select>
                             </div>
                         </div>
-                        <div class="small text-muted mt-1">Délka je vždy pevně 60 minut.</div>
+                        <div class="small text-muted mt-1" id="reserveDurationHint">Délka je vždy pevně 60 minut.</div>
                     </div>
 
                     <div class="mb-2">
@@ -1443,6 +1443,16 @@ renderAthleteHeader('Můj kalendář', false, true);
                                 <label class="form-check-label" for="reserveTitleOther">Jiné</label>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="mb-2 d-none" id="reserveDurationWrap">
+                        <label for="reserveDuration" class="form-label fw-semibold">Délka události</label>
+                        <select id="reserveDuration" class="form-select">
+                            <option value="15">15 minut</option>
+                            <option value="30">30 minut</option>
+                            <option value="45">45 minut</option>
+                            <option value="60" selected>60 minut</option>
+                        </select>
                     </div>
 
                     <div>
@@ -1507,6 +1517,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const reserveEventIdInput = document.getElementById('reserveEventId');
     const reserveModeInput = document.getElementById('reserveMode');
     const reserveRequestChangeForEventIdInput = document.getElementById('reserveRequestChangeForEventId');
+    const reserveDurationWrap = document.getElementById('reserveDurationWrap');
+    const reserveDurationInput = document.getElementById('reserveDuration');
+    const reserveDurationHint = document.getElementById('reserveDurationHint');
     const reserveModalTitleEl = document.getElementById('reserveModalTitle');
     const reserveSubmitBtn = document.getElementById('reserveSubmitBtn');
     const reserveMakeupSuggestion = document.getElementById('reserveMakeupSuggestion');
@@ -1733,6 +1746,51 @@ document.addEventListener('DOMContentLoaded', () => {
             return 'other';
         }
         return 'training';
+    }
+
+    function getSelectedReserveTitleType() {
+        return document.querySelector('input[name="reserveTitleType"]:checked')?.value || 'training';
+    }
+
+    function reserveTitleTypeAllowsCustomDuration(type) {
+        return type === 'consultation' || type === 'other';
+    }
+
+    function getSelectedReserveDuration() {
+        if (!reserveTitleTypeAllowsCustomDuration(getSelectedReserveTitleType())) {
+            return 60;
+        }
+        const value = Number(reserveDurationInput?.value || 60);
+        return [15, 30, 45, 60].includes(value) ? value : 60;
+    }
+
+    function updateReserveDurationVisibility() {
+        const canChooseDuration = reserveTitleTypeAllowsCustomDuration(getSelectedReserveTitleType());
+        if (reserveDurationWrap) {
+            reserveDurationWrap.classList.toggle('d-none', !canChooseDuration);
+        }
+        if (reserveDurationHint) {
+            reserveDurationHint.classList.toggle('d-none', canChooseDuration);
+        }
+        if (!canChooseDuration && reserveDurationInput) {
+            reserveDurationInput.value = '60';
+        }
+    }
+
+    function setReserveDurationFromEvent(event) {
+        if (!reserveDurationInput) {
+            return;
+        }
+        let duration = 60;
+        if (event) {
+            const startDate = fromSqlDateTime(event.starts_at);
+            const endDate = fromSqlDateTime(event.ends_at);
+            const diff = Math.round((endDate - startDate) / 60000);
+            if ([15, 30, 45, 60].includes(diff)) {
+                duration = diff;
+            }
+        }
+        reserveDurationInput.value = String(duration);
     }
 
     function getEventTitle(event) {
@@ -2200,6 +2258,8 @@ document.addEventListener('DOMContentLoaded', () => {
         reserveEventIdInput.value = '';
         reserveModeInput.value = mode;
         reserveRequestChangeForEventIdInput.value = '';
+        setReserveDurationFromEvent(null);
+        updateReserveDurationVisibility();
         if (reserveModalTitleEl) {
             reserveModalTitleEl.innerHTML = '<i class="fas fa-calendar-plus me-2 text-warning"></i>Rezervovat termín';
         }
@@ -2233,6 +2293,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (titleRadio) {
             titleRadio.checked = true;
         }
+        setReserveDurationFromEvent(event);
+        updateReserveDurationVisibility();
 
         clearReserveMakeupSuggestion();
 
@@ -2369,16 +2431,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     dayPilotCalendar.clearSelection();
 
                     if (!start || !end) return;
-                    if (isRangeLocked(start, end)) {
-                        alert('Vybraný čas je uzamčený.');
-                        return;
+
+                    // Najdeme první volnou čtvrthodinu v kliknutém rozsahu, aby šel využít i zbytek hodiny po kratší události.
+                    let freeStart = null;
+                    for (let cursor = new Date(start); cursor < end; cursor = new Date(cursor.getTime() + 15 * 60000)) {
+                        const probeEnd = new Date(cursor.getTime() + 15 * 60000);
+                        if (!isRangeLocked(cursor, probeEnd) && !isRangeOccupied(cursor, probeEnd)) {
+                            freeStart = cursor;
+                            break;
+                        }
                     }
-                    if (isRangeOccupied(start, end)) {
-                        alert('Vybraný čas je obsazený.');
+
+                    if (!freeStart) {
+                        alert(isRangeLocked(start, end) ? 'Vybraný čas je uzamčený.' : 'Vybraný čas je obsazený.');
                         return;
                     }
 
-                    openReserveModal(start);
+                    openReserveModal(freeStart);
                 },
                 onEventClick: async (args) => {
                     const eventId = String(args.e.id());
@@ -2771,6 +2840,10 @@ document.addEventListener('DOMContentLoaded', () => {
         updateReserveLocationHint();
     });
 
+    document.querySelectorAll('input[name="reserveTitleType"]').forEach((input) => {
+        input.addEventListener('change', updateReserveDurationVisibility);
+    });
+
     [reserveDateInput, reserveHourInput, reserveMinuteInput].forEach((input) => {
         input.addEventListener('change', () => {
             const startDate = syncReserveStartFromControls();
@@ -2836,6 +2909,7 @@ document.addEventListener('DOMContentLoaded', () => {
             mode,
             starts_at: reserveStartInput.value,
             title_type: document.querySelector('input[name="reserveTitleType"]:checked')?.value || 'training',
+            duration_minutes: getSelectedReserveDuration(),
             location: reserveLocationInput.value.trim(),
             is_makeup_session: reserveUseMakeupInput.checked ? 1 : 0,
         };
