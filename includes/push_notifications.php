@@ -15,7 +15,7 @@ function pushNotificationInputIsValid(
     string $eventKey
 ): bool {
     if (!in_array($role, ['coach', 'athlete'], true) || $ownerId < 1
-        || !in_array($category, ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery'], true)
+        || !in_array($category, ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders'], true)
         || preg_match('/^[a-z0-9_]{1,64}$/D', $type) !== 1
         || $eventKey === '' || strlen($eventKey) > 200 || preg_match('//u', $eventKey) !== 1
     ) {
@@ -272,6 +272,45 @@ function pushDeliveryIsEnabled(PDO $pdo, array $delivery): bool
     return $enabled === false || (int)$enabled === 1;
 }
 
+function pushCalendarReminderDeliveryAllowed(PDO $pdo, array $delivery): bool
+{
+    $parts = parse_url((string)($delivery['target_url'] ?? ''));
+    if (!is_array($parts) || !in_array($parts['path'] ?? '', ['/calendar.php', '/athlete_calendar.php'], true)) {
+        return false;
+    }
+    parse_str((string)($parts['query'] ?? ''), $query);
+    $eventId = filter_var($query['focus_event'] ?? null, FILTER_VALIDATE_INT);
+    $date = is_string($query['focus_date'] ?? null) ? $query['focus_date'] : '';
+    $startToken = is_string($query['focus_start'] ?? null) ? $query['focus_start'] : '';
+    if ($eventId === false || $eventId < 1
+        || preg_match('/^\d{8}T\d{6}$/D', $startToken) !== 1
+        || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+        || substr($startToken, 0, 8) !== str_replace('-', '', $date)
+    ) {
+        return false;
+    }
+    $start = substr($startToken, 0, 4) . '-' . substr($startToken, 4, 2) . '-' . substr($startToken, 6, 2)
+        . ' ' . substr($startToken, 9, 2) . ':' . substr($startToken, 11, 2) . ':' . substr($startToken, 13, 2);
+    if ($delivery['coach_id'] !== null && $parts['path'] === '/calendar.php') {
+        $stmt = $pdo->prepare(
+            "SELECT 1 FROM coach_calendar_events
+             WHERE id = ? AND coach_id = ? AND approval_status = 'approved' AND starts_at = ? LIMIT 1"
+        );
+        $stmt->execute([(int)$eventId, (int)$delivery['coach_id'], $start]);
+    } elseif ($delivery['athlete_id'] !== null && $parts['path'] === '/athlete_calendar.php') {
+        $stmt = $pdo->prepare(
+            "SELECT 1 FROM coach_calendar_events
+             WHERE id = ? AND (athlete_id = ? OR second_athlete_id = ?)
+               AND approval_status = 'approved' AND starts_at = ? LIMIT 1"
+        );
+        $athleteId = (int)$delivery['athlete_id'];
+        $stmt->execute([(int)$eventId, $athleteId, $athleteId, $start]);
+    } else {
+        return false;
+    }
+    return $stmt->fetchColumn() !== false;
+}
+
 function pushDeliveryPayload(array $delivery): string
 {
     $coach = $delivery['coach_id'] !== null;
@@ -400,6 +439,10 @@ function pushProcessQueue(PDO $pdo, int $maxJobs = 40, int $maxSeconds = 20): in
                 if (!pushContentDeliveryAllowed($pdo, $delivery)) {
                     $result = 'skipped';
                     $error = 'content_unavailable';
+                } elseif ($delivery['notification_type'] === 'calendar_reminder'
+                    && !pushCalendarReminderDeliveryAllowed($pdo, $delivery)) {
+                    $result = 'skipped';
+                    $error = 'calendar_event_changed';
                 } else {
                     try {
                         $isCoach = $delivery['coach_id'] !== null;

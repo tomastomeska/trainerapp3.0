@@ -189,6 +189,30 @@ not imply that every listed event type is already connected. To roll back,
 restore the backed-up profile pages, API and JavaScript helper. Retain the
 database tables, subscriptions, preferences, and logs.
 
+## Calendar reminders
+
+The calendar reminder integration uses the existing five-minute push CRON. Back
+up the database, then run `sql/push_calendar_reminders.sql` in phpMyAdmin before
+uploading PHP files. It adds the `calendar_reminders` enum value to the existing
+preference and delivery-queue categories; it does not change existing settings.
+Upload `includes/push_calendar_reminders.php`,
+`includes/push_notifications.php`, `includes/push_settings.php`,
+`api/push_subscriptions.php`, and `cron_push_notifications.php`.
+
+The CRON scans approved calendar events 55–65 minutes before their start to
+account for the five-minute schedule. Stable per-event and per-device keys
+prevent repeated CRON runs from sending duplicates. Coach reminders include
+the athlete name(s) when present and the location; participating athletes get
+their own reminder. Both use the independent `calendar_reminders` category and
+open the relevant calendar event. The worker rechecks that the event is still
+approved, belongs to the recipient, and has not been rescheduled before
+delivery. Test with a new approved event and wait for the next CRON run.
+
+To roll back the integration, restore the backed-up PHP files and pause the
+reminder CRON integration. Leave the SQL category values in place; do not
+narrow either enum while stored preferences or queued deliveries might use the
+new value.
+
 ## Stage 7a: coach-athlete chat notifications
 
 Back up the seven existing chat files listed below. Upload the new

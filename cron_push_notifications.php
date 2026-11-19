@@ -15,6 +15,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET'
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/push_notifications.php';
+require_once __DIR__ . '/includes/push_calendar_reminders.php';
 
 try {
     $pdo = getDB();
@@ -28,8 +29,9 @@ try {
         echo '{"success":false}';
         exit;
     }
+    $remindersQueued = pushQueueCalendarReminders($pdo);
     $processed = pushProcessQueue($pdo);
-    echo json_encode(['success' => true, 'processed' => $processed], JSON_THROW_ON_ERROR);
+    echo json_encode(['success' => true, 'processed' => $processed, 'reminders_queued' => $remindersQueued], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     error_log('Push cron failed: ' . get_class($e));
     http_response_code(503);
