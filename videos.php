@@ -111,6 +111,39 @@ $athleteFoldersStmt = $pdo->prepare(
 $athleteFoldersStmt->execute([$coachId]);
 $athleteFolders = $athleteFoldersStmt->fetchAll();
 
+$adminVideosStmt = $pdo->prepare(
+    "SELECT agf.*
+     FROM admin_gallery_files agf
+     WHERE agf.file_type = 'video'
+       AND (
+           agf.visibility IN ('all_coaches', 'all_users')
+           OR (
+               agf.visibility = 'specific_coaches'
+               AND EXISTS (
+                   SELECT 1
+                   FROM admin_gallery_file_coaches agfc
+                   WHERE agfc.file_id = agf.id
+                     AND agfc.coach_id = ?
+               )
+           )
+       )
+     ORDER BY agf.created_at DESC"
+);
+$adminVideosStmt->execute([$coachId]);
+$adminVideos = array_values(array_filter($adminVideosStmt->fetchAll(), static function (array $file): bool {
+    $filePath = (string)($file['file_path'] ?? '');
+    return $filePath !== '' && is_file(__DIR__ . '/uploads/gallery/admin/' . $filePath);
+}));
+
+$pdo->prepare(
+    "UPDATE admin_message_recipients r
+     JOIN admin_messages m ON m.id = r.message_id
+     SET r.read_at = COALESCE(r.read_at, NOW())
+     WHERE r.coach_id = ?
+       AND r.read_at IS NULL
+       AND m.subject = 'Nové video od administrátora'"
+)->execute([$coachId]);
+
 renderHeader('Videa', false, true);
 ?>
 
@@ -133,6 +166,43 @@ renderHeader('Videa', false, true);
     <i class="fas fa-circle-info me-2 text-muted"></i>
     Videa nahravate do sve videosekce. U kazdeho videa nastavite, kterym sportovcum bude dostupne.
 </div>
+
+<?php if ($adminVideos !== []): ?>
+<section class="card border-0 shadow-sm mb-4" id="adminSharedVideos">
+    <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between">
+        <h2 class="h5 mb-0"><i class="fas fa-user-shield me-2 text-warning"></i>Videa od administrátora</h2>
+        <span class="badge text-bg-warning"><?= count($adminVideos) ?></span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <?php foreach ($adminVideos as $video): ?>
+            <?php
+            $videoSrc = BASE_URL . '/uploads/gallery/admin/' . rawurlencode((string)$video['file_path']);
+            $videoTitle = trim((string)($video['title'] ?? '')) ?: (string)$video['original_name'];
+            ?>
+            <div class="col-12 col-md-6 col-xl-4" data-admin-video="<?= (int)$video['id'] ?>">
+                <div class="card h-100">
+                    <video controls playsinline preload="metadata" class="w-100 bg-dark rounded-top">
+                        <source src="<?= h($videoSrc) ?>" type="<?= h((string)($video['mime_type'] ?: 'video/mp4')) ?>">
+                        Váš prohlížeč nepodporuje přehrávání videa.
+                    </video>
+                    <div class="card-body">
+                        <h3 class="h6 fw-semibold"><?= h($videoTitle) ?></h3>
+                        <?php if (!empty($video['description'])): ?>
+                        <div class="text-break" style="white-space:pre-wrap"><?= h((string)$video['description']) ?></div>
+                        <?php endif; ?>
+                        <div class="small text-muted mt-2"><?= date('d.m.Y', strtotime((string)$video['created_at'])) ?></div>
+                    </div>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+<div class="alert alert-warning d-none" id="adminVideoFocusStatus" role="status">Toto video již není dostupné.</div>
+<?php elseif (isset($_GET['admin_video'])): ?>
+<div class="alert alert-warning" id="adminVideoFocusStatus" role="status">Toto video již není dostupné.</div>
+<?php endif; ?>
 
 <h5 class="fw-bold text-muted mb-3"><i class="fas fa-user-shield me-2"></i>Moje videa</h5>
 <div class="row g-3 mb-4">
@@ -276,6 +346,16 @@ renderHeader('Videa', false, true);
 </form>
 
 <script>
+const adminVideoId = new URLSearchParams(window.location.search).get('admin_video');
+if (/^[1-9]\d*$/.test(adminVideoId || '')) {
+    const adminVideoCard = document.querySelector(`[data-admin-video="${adminVideoId}"]`);
+    if (adminVideoCard) {
+        adminVideoCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+        document.getElementById('adminVideoFocusStatus')?.classList.remove('d-none');
+    }
+}
+
 function openRenameModal(folderId, folderName) {
     const idInput = document.getElementById('renameFolderId');
     const nameInput = document.getElementById('renameFolderName');

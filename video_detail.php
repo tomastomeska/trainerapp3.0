@@ -2,6 +2,7 @@
 // video_detail.php – detail a nastaveni videa trenera
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/push_notifications.php';
 require_once __DIR__ . '/includes/header.php';
 
 requireLogin();
@@ -49,6 +50,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             array_map('intval', array_filter($_POST['specific_athletes'] ?? [])),
             $athleteIds
         ));
+        $previouslySharedIds = match ($file['visibility']) {
+            'all_athletes' => $athleteIds,
+            'specific_athletes' => $visAthleteIds,
+            default => [],
+        };
+        $sharedIds = match ($visibility) {
+            'all_athletes' => $athleteIds,
+            'specific_athletes' => $specificIds,
+            default => [],
+        };
+        $newlySharedIds = array_values(array_diff($sharedIds, $previouslySharedIds));
 
         if ($folderId > 0 && !in_array($folderId, $customFolderIds, true)) {
             $folderId = 0;
@@ -68,6 +80,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($specificIds as $aid) {
                 $ins->execute([$fileId, $aid]);
             }
+        }
+        $videoNotificationTemplates = pushReminderTemplateDefaults();
+        if ($newlySharedIds !== []) {
+            try {
+                $videoNotificationTemplates = pushLoadReminderTemplates($pdo);
+            } catch (Throwable $e) {
+                error_log('Shared coach video notification template load failed: ' . get_class($e) . ': ' . $e->getMessage());
+            }
+        }
+        foreach ($newlySharedIds as $aid) {
+            notifyAthleteVideo((int)$aid, (int)$coachId, (string)$file['original_name'], $pdo, $fileId, $videoNotificationTemplates);
+        }
+        if ($newlySharedIds !== []) {
+            pushContentNotify(
+                $pdo,
+                'coach_video',
+                $fileId,
+                [],
+                $newlySharedIds,
+                'share:' . bin2hex(random_bytes(8))
+            );
         }
 
         flash('success', 'Nastaveni videa bylo ulozeno.');

@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/push_reminder_templates.php';
+
 function pushContentLoad(PDO $pdo, string $kind, int $id): ?array
 {
     if ($id < 1) {
@@ -13,8 +15,13 @@ function pushContentLoad(PDO $pdo, string $kind, int $id): ?array
                            FROM info_articles ia JOIN info_categories ic ON ic.id = ia.category_id
                            WHERE ia.id = ? AND ia.is_active = 1 AND ia.published_at <= NOW()
                              AND ic.is_active = 1",
-        'admin_gallery' => 'SELECT id, title, visibility FROM admin_gallery_files WHERE id = ?',
+        'admin_gallery' => 'SELECT id, title, visibility, file_type FROM admin_gallery_files WHERE id = ?',
         'coach_gallery' => 'SELECT id, original_name AS title, visibility, coach_id FROM gallery_files WHERE id = ?',
+        'coach_video' => "SELECT vf.id, vf.original_name AS title, vf.visibility, vf.coach_id,
+                                 COALESCE(NULLIF(c.name, ''), c.username) AS coach_name
+                          FROM video_files vf
+                          JOIN coaches c ON c.id = vf.coach_id
+                          WHERE vf.id = ? AND vf.archived_at IS NULL",
     ];
     if (!isset($queries[$kind])) {
         throw new InvalidArgumentException('Invalid push content kind.');
@@ -65,6 +72,13 @@ function pushContentRoles(string $kind, ?array $row): array
             default => throw new UnexpectedValueException('Invalid coach gallery visibility.'),
         };
     }
+    if ($kind === 'coach_video') {
+        return match ($row['visibility']) {
+            'all_athletes', 'specific_athletes' => ['athlete'],
+            'private' => [],
+            default => throw new UnexpectedValueException('Invalid coach video visibility.'),
+        };
+    }
     throw new InvalidArgumentException('Invalid push content kind.');
 }
 
@@ -88,11 +102,12 @@ function pushContentRecipients(PDO $pdo, string $kind, array $row, string $role,
     } elseif ($kind === 'admin_gallery' && $row['visibility'] === 'specific_athletes') {
         $sql .= ' AND EXISTS (SELECT 1 FROM admin_gallery_file_athletes x WHERE x.file_id = ? AND x.athlete_id = s.athlete_id)';
         $params[] = (int)$row['id'];
-    } elseif ($kind === 'coach_gallery') {
+    } elseif ($kind === 'coach_gallery' || $kind === 'coach_video') {
         $sql .= ' AND a.coach_id = ?';
         $params[] = (int)$row['coach_id'];
         if ($row['visibility'] === 'specific_athletes') {
-            $sql .= ' AND EXISTS (SELECT 1 FROM gallery_file_athletes x WHERE x.file_id = ? AND x.athlete_id = s.athlete_id)';
+            $recipientTable = $kind === 'coach_video' ? 'video_file_athletes' : 'gallery_file_athletes';
+            $sql .= ' AND EXISTS (SELECT 1 FROM ' . $recipientTable . ' x WHERE x.file_id = ? AND x.athlete_id = s.athlete_id)';
             $params[] = (int)$row['id'];
         }
     }
@@ -105,19 +120,52 @@ function pushContentRecipients(PDO $pdo, string $kind, array $row, string $role,
     return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
-function pushContentTarget(string $kind, string $role, int $id): string
+function pushContentTarget(string $kind, string $role, int $id, ?array $row = null): string
 {
+    if ($kind === 'admin_gallery' && ($row['file_type'] ?? '') === 'video') {
+        return ($role === 'coach' ? '/videos.php?admin_video=' : '/athlete_videos.php?admin_video=') . $id;
+    }
     return match ($kind) {
         'survey' => ($role === 'coach' ? '/surveys.php?id=' : '/athlete_surveys.php?id=') . $id,
         'info_article' => ($role === 'coach' ? '/infokanal.php?article=' : '/athlete_infokanal.php?article=') . $id,
         'admin_gallery' => ($role === 'coach' ? '/gallery.php?admin_file=' : '/athlete_gallery.php?admin_file=') . $id,
         'coach_gallery' => '/athlete_gallery.php?coach_file=' . $id,
+        'coach_video' => '/athlete_videos.php?coach_video=' . $id,
         default => throw new InvalidArgumentException('Invalid push content kind.'),
     };
 }
 
-function pushContentBody(string $kind, array $row): string
+function pushContentBody(
+    string $kind,
+    array $row,
+    ?array $templates = null,
+    ?string $role = null
+): string
 {
+    if ($templates === null) {
+        $templates = pushReminderTemplateDefaults();
+    }
+    if ($kind === 'coach_video') {
+        return pushRenderReminderTemplate(
+            $templates['video_coach_athlete_body'],
+            [
+                'coach_name' => (string)($row['coach_name'] ?? 'Trenér'),
+                'video_title' => (string)($row['title'] ?? ''),
+            ],
+            240,
+            'Trenér vám sdílel video.'
+        );
+    }
+    if ($kind === 'admin_gallery' && ($row['file_type'] ?? '') === 'video') {
+        $templateKey = $role === 'coach' ? 'video_admin_coach_body' : 'video_admin_athlete_body';
+        return pushRenderReminderTemplate(
+            $templates[$templateKey],
+            ['video_title' => (string)($row['title'] ?? '')],
+            240,
+            'Nové video od administrátora.'
+        );
+    }
+
     $name = trim((string)$row['title']);
     if ($name === '' || preg_match('//u', $name) !== 1) {
         throw new UnexpectedValueException('Push content title is invalid.');
@@ -142,7 +190,51 @@ function pushContentBody(string $kind, array $row): string
     return $prefix . $name;
 }
 
-function pushContentNotify(PDO $pdo, string $kind, int $id, array $excludeRoles = []): void
+function notifyAthleteVideo(
+    int $athleteId,
+    int $coachId,
+    string $fileName,
+    PDO $pdo,
+    int $videoId,
+    ?array $templates = null
+): void
+{
+    try {
+        $coach = $pdo->prepare('SELECT name, username FROM coaches WHERE id = ?');
+        $coach->execute([$coachId]);
+        $coach = $coach->fetch();
+        $coachName = $coach ? ((string)($coach['name'] ?: $coach['username'])) : 'Trenér';
+        $video = $pdo->prepare(
+            "SELECT vf.id, vf.original_name AS title, vf.visibility, vf.coach_id,
+                    COALESCE(NULLIF(c.name, ''), c.username) AS coach_name
+             FROM video_files vf
+             JOIN coaches c ON c.id = vf.coach_id
+             WHERE vf.id = ? AND vf.coach_id = ?"
+        );
+        $video->execute([$videoId, $coachId]);
+        $video = $video->fetch(PDO::FETCH_ASSOC);
+        $body = is_array($video)
+            ? pushContentBody('coach_video', $video, $templates ?? pushReminderTemplateDefaults(), 'athlete')
+            : 'Trener ' . $coachName . ' sdilel video "' . mb_substr($fileName, 0, 100) . '".';
+        $pdo->prepare('INSERT INTO athlete_notifications (athlete_id, subject, body) VALUES (?, ?, ?)')
+            ->execute([
+                $athleteId,
+                'Nove video',
+                $body,
+            ]);
+    } catch (Throwable $e) {
+        error_log('notifyAthleteVideo error: ' . get_class($e) . ': ' . $e->getMessage());
+    }
+}
+
+function pushContentNotify(
+    PDO $pdo,
+    string $kind,
+    int $id,
+    array $excludeRoles = [],
+    ?array $onlyRecipientIds = null,
+    ?string $eventSuffix = null
+): void
 {
     try {
         if ($pdo->inTransaction()) throw new LogicException('Content push requires a committed event.');
@@ -151,18 +243,23 @@ function pushContentNotify(PDO $pdo, string $kind, int $id, array $excludeRoles 
         $category = match ($kind) {
             'survey' => 'surveys',
             'info_article' => 'info_channel',
-            'admin_gallery', 'coach_gallery' => 'gallery',
+            'admin_gallery', 'coach_gallery', 'coach_video' => 'gallery',
             default => throw new InvalidArgumentException('Invalid push content kind.'),
         };
-        $body = pushContentBody($kind, $row);
+        $isVideo = $kind === 'coach_video' || ($kind === 'admin_gallery' && ($row['file_type'] ?? '') === 'video');
+        $templates = $isVideo ? pushLoadReminderTemplates($pdo) : null;
         $queued = 0;
         foreach (array_diff(pushContentRoles($kind, $row), $excludeRoles) as $role) {
+            $body = pushContentBody($kind, $row, $templates, $role);
             foreach (pushContentRecipients($pdo, $kind, $row, $role) as $ownerId) {
+                if ($onlyRecipientIds !== null && !in_array($ownerId, $onlyRecipientIds, true)) {
+                    continue;
+                }
                 try {
                     $queued += pushEnqueueNotification(
                         $pdo, $role, $ownerId, 'TrainerApp', $body,
-                        pushContentTarget($kind, $role, $id), 'content_' . $kind,
-                        $category, 'content:' . $kind . ':' . $id
+                        pushContentTarget($kind, $role, $id, $row), 'content_' . $kind,
+                        $category, 'content:' . $kind . ':' . $id . ($eventSuffix !== null ? ':' . $eventSuffix : '')
                     );
                 } catch (Throwable $e) {
                     error_log('Content push recipient enqueue failed: ' . $kind . ' ' . get_class($e));
@@ -184,6 +281,7 @@ function pushContentDeliveryAllowed(PDO $pdo, array $delivery): bool
         'content_info_article' => ['info_article', 'article'],
         'content_admin_gallery' => ['admin_gallery', 'admin_file'],
         'content_coach_gallery' => ['coach_gallery', 'coach_file'],
+        'content_coach_video' => ['coach_video', 'coach_video'],
     ];
     $type = (string)$delivery['notification_type'];
     if (!isset($types[$type])) return true;
@@ -193,12 +291,13 @@ function pushContentDeliveryAllowed(PDO $pdo, array $delivery): bool
     $query = parse_url($url, PHP_URL_QUERY);
     if (!is_string($query)) return false;
     parse_str($query, $parameters);
-    $rawId = $parameters[$key] ?? null;
+    $rawId = $parameters[$key]
+        ?? ($kind === 'admin_gallery' ? ($parameters['admin_video'] ?? null) : null);
     if (!is_string($rawId) || !preg_match('/^[1-9][0-9]*$/D', $rawId)) return false;
     $id = (int)$rawId;
-    if ($id < 1 || pushContentTarget($kind, $role, $id) !== $url) return false;
     $row = pushContentLoad($pdo, $kind, $id);
     if ($row === null) return false;
+    if ($id < 1 || pushContentTarget($kind, $role, $id, $row) !== $url) return false;
     $subscriptionId = (int)($delivery['subscription_id'] ?? 0);
     if ($subscriptionId < 1) return false;
     return pushContentRecipients($pdo, $kind, $row, $role, $subscriptionId) !== [];

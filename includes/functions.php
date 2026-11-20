@@ -5658,7 +5658,9 @@ function sendGalleryNotificationEmail(
   string $recipientName,
   string $recipientRole,
   string $postTitle,
-  string $postExcerpt = ''
+  string $postExcerpt = '',
+  bool $isVideo = false,
+  ?int $contentId = null
 ): bool {
   if (!isEmailNotificationEnabled('gallery_notification')) {
     return true;
@@ -5666,9 +5668,10 @@ function sendGalleryNotificationEmail(
 
   $postTitle = trim($postTitle);
   $postExcerpt = trim($postExcerpt);
+  $subjectPrefix = $isVideo ? 'TrainerApp video: ' : 'TrainerApp galerie: ';
   $subject = $postTitle !== ''
-    ? 'TrainerApp galerie: ' . mb_substr($postTitle, 0, 140, 'UTF-8')
-    : 'Nový příspěvek v galerii TrainerApp';
+    ? $subjectPrefix . mb_substr($postTitle, 0, 140, 'UTF-8')
+    : ($isVideo ? 'Nové video v TrainerApp' : 'Nový příspěvek v galerii TrainerApp');
   if (isEmailQueueEnabled() && emailNotificationQueueTableAvailable()) {
     return enqueueEmailNotificationJob(
       'gallery_notification',
@@ -5679,6 +5682,8 @@ function sendGalleryNotificationEmail(
         'recipient_role' => $recipientRole,
         'post_title' => $postTitle,
         'post_excerpt' => $postExcerpt,
+        'is_video' => $isVideo,
+        'content_id' => $contentId,
       ]
     );
   }
@@ -5688,7 +5693,7 @@ function sendGalleryNotificationEmail(
     return false;
   }
 
-  return sendGalleryNotificationEmailNow($toEmail, $recipientName, $recipientRole, $subject, $postTitle, $postExcerpt);
+  return sendGalleryNotificationEmailNow($toEmail, $recipientName, $recipientRole, $subject, $postTitle, $postExcerpt, $isVideo, $contentId);
 }
 
 function sendGalleryNotificationEmailNow(
@@ -5697,7 +5702,9 @@ function sendGalleryNotificationEmailNow(
   string $recipientRole,
   string $subject,
   string $postTitle = '',
-  string $postExcerpt = ''
+  string $postExcerpt = '',
+  bool $isVideo = false,
+  ?int $contentId = null
 ): bool {
   $phpmailerSrc = dirname(__DIR__) . '/vendor/phpmailer/phpmailer/src';
   if (!file_exists($phpmailerSrc . '/PHPMailer.php')) {
@@ -5708,25 +5715,31 @@ function sendGalleryNotificationEmailNow(
   require_once $phpmailerSrc . '/SMTP.php';
 
   $isAthlete = $recipientRole === 'athlete';
-  $galleryPath = $isAthlete ? '/athlete_gallery.php' : '/gallery.php';
+  $contentPath = $isVideo
+    ? ($isAthlete ? '/athlete_videos.php' : '/videos.php')
+    : ($isAthlete ? '/athlete_gallery.php' : '/gallery.php');
   $host = trim((string)($_SERVER['HTTP_HOST'] ?? ''));
   $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
   $base = $host !== '' ? $scheme . '://' . $host : 'https://www.reservio.online';
-  $link = $base . BASE_URL . $galleryPath;
+  $contentQuery = $isVideo && $contentId !== null && $contentId > 0 ? '?admin_video=' . $contentId : '';
+  $link = $base . BASE_URL . $contentPath . $contentQuery;
+  $contentLabel = $isVideo ? 'videosekci' : 'galerii';
+  $contentDescription = $isVideo ? 'nové video' : 'nový příspěvek';
+  $openLabel = $isVideo ? 'Otevřít videa' : 'Otevřít galerii';
   $safeName = htmlspecialchars($recipientName, ENT_QUOTES, 'UTF-8');
   $safeLink = htmlspecialchars($link, ENT_QUOTES, 'UTF-8');
   $safeTitle = htmlspecialchars(trim($postTitle), ENT_QUOTES, 'UTF-8');
   $safeExcerpt = nl2br(htmlspecialchars(trim($postExcerpt), ENT_QUOTES, 'UTF-8'));
   $htmlBody = "<p>Dobrý den, <strong>{$safeName}</strong>,</p>"
-    . '<p>v galerii TrainerApp je nový příspěvek.</p>'
+    . "<p>v {$contentLabel} TrainerApp je {$contentDescription}.</p>"
     . ($safeTitle !== '' ? "<h2 style=\"font-size:20px;margin:18px 0 8px\">{$safeTitle}</h2>" : '')
     . ($safeExcerpt !== '' ? "<div style=\"margin:0 0 18px;color:#444;line-height:1.55\">{$safeExcerpt}</div>" : '')
-    . "<p><a href=\"{$safeLink}\" style=\"background:#0d6efd;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none\">Otevřít galerii</a></p>"
+    . "<p><a href=\"{$safeLink}\" style=\"background:#0d6efd;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none\">{$openLabel}</a></p>"
     . '<hr><p style="color:#888;font-size:.85em">TrainerApp – automatické notifikace</p>';
-  $plainBody = "Dobrý den, {$recipientName},\n\nv galerii TrainerApp je nový příspěvek."
+  $plainBody = "Dobrý den, {$recipientName},\n\nv {$contentLabel} TrainerApp je {$contentDescription}."
     . ($postTitle !== '' ? "\n\n{$postTitle}" : '')
     . ($postExcerpt !== '' ? "\n\n{$postExcerpt}" : '')
-    . "\n\nOtevřít galerii: {$link}\n\nTrainerApp";
+    . "\n\n{$openLabel}: {$link}\n\nTrainerApp";
 
   $mail = new PHPMailer\PHPMailer\PHPMailer(true);
   try {
@@ -7563,7 +7576,18 @@ function processEmailNotificationQueue(int $limit = 20, ?string $templateKeyFilt
         $recipientRole = trim((string)($payload['recipient_role'] ?? 'coach'));
         $postTitle = trim((string)($payload['post_title'] ?? ''));
         $postExcerpt = trim((string)($payload['post_excerpt'] ?? ''));
-        $sent = sendGalleryNotificationEmailNow($recipientEmail, $recipientName, $recipientRole, $subject, $postTitle, $postExcerpt);
+        $isVideo = !empty($payload['is_video']);
+        $contentId = filter_var($payload['content_id'] ?? null, FILTER_VALIDATE_INT);
+        $sent = sendGalleryNotificationEmailNow(
+          $recipientEmail,
+          $recipientName,
+          $recipientRole,
+          $subject,
+          $postTitle,
+          $postExcerpt,
+          $isVideo,
+          is_int($contentId) && $contentId > 0 ? $contentId : null
+        );
       } elseif ($templateKey === 'survey_notification') {
         $recipientName = trim((string)($payload['recipient_name'] ?? 'uživateli'));
         $surveyType = trim((string)($payload['survey_type'] ?? 'poll'));

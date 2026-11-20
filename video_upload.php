@@ -2,6 +2,7 @@
 // video_upload.php – nahrat videa do videosekce
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/push_notifications.php';
 require_once __DIR__ . '/includes/header.php';
 
 requireLogin();
@@ -241,6 +242,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($visibility === 'specific_athletes' && empty($specificIds)) {
         $errors[] = 'Pro sdileni s vybranymi sportovci zvolte alespon jednoho sportovce.';
     }
+    $videoNotificationTemplates = pushReminderTemplateDefaults();
+    if (in_array($visibility, ['all_athletes', 'specific_athletes'], true)) {
+        try {
+            $videoNotificationTemplates = pushLoadReminderTemplates($pdo);
+        } catch (Throwable $e) {
+            error_log('Coach video notification template load failed: ' . get_class($e) . ': ' . $e->getMessage());
+        }
+    }
 
     $allowed = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v'];
 
@@ -348,12 +357,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($visibility === 'all_athletes') {
                 foreach ($athletes as $a) {
-                    notifyAthleteVideo((int)$a['id'], (int)$coachId, $displayName, $pdo);
+                    notifyAthleteVideo((int)$a['id'], (int)$coachId, $displayName, $pdo, $newFileId, $videoNotificationTemplates);
                 }
             } elseif ($visibility === 'specific_athletes' && !empty($specificIds)) {
                 foreach ($specificIds as $aid) {
-                    notifyAthleteVideo((int)$aid, (int)$coachId, $displayName, $pdo);
+                    notifyAthleteVideo((int)$aid, (int)$coachId, $displayName, $pdo, $newFileId, $videoNotificationTemplates);
                 }
+            }
+            if (in_array($visibility, ['all_athletes', 'specific_athletes'], true)) {
+                pushContentNotify($pdo, 'coach_video', $newFileId);
             }
 
             $uploadedCount++;
@@ -370,25 +382,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect(BASE_URL . '/video_folder.php?id=' . $folderId);
         }
         redirect(BASE_URL . '/video_folder.php?mine=1');
-    }
-}
-
-function notifyAthleteVideo(int $athleteId, int $coachId, string $fileName, PDO $pdo): void
-{
-    try {
-        $coach = $pdo->prepare('SELECT name, username FROM coaches WHERE id = ?');
-        $coach->execute([$coachId]);
-        $coach = $coach->fetch();
-        $coachName = $coach ? ((string)($coach['name'] ?: $coach['username'])) : 'Trener';
-
-        $pdo->prepare('INSERT INTO athlete_notifications (athlete_id, subject, body) VALUES (?, ?, ?)')
-            ->execute([
-                $athleteId,
-                'Nove video',
-                'Trener ' . $coachName . ' sdilel video "' . mb_substr($fileName, 0, 100) . '".',
-            ]);
-    } catch (Throwable $e) {
-        error_log('notifyAthleteVideo error: ' . $e->getMessage());
     }
 }
 

@@ -1,19 +1,20 @@
 <?php
 
 require_once __DIR__ . '/push_notifications.php';
+require_once __DIR__ . '/push_reminder_templates.php';
 
 function pushCalendarNotificationSpec(string $kind): array
 {
     $specs = [
-        'athlete_request' => ['coach', 'Nová žádost o termín.', 'calendar_request'],
-        'athlete_request_changed' => ['coach', 'Změna žádosti o termín.', 'calendar_request_changed'],
-        'athlete_request_cancelled' => ['coach', 'Žádost o termín byla zrušena.', 'calendar_request_cancelled'],
-        'athlete_cancelled' => ['coach', 'Účast na termínu byla zrušena.', 'calendar_athlete_cancelled'],
-        'coach_created' => ['athlete', 'Trenér vám naplánoval termín.', 'calendar_created'],
-        'coach_changed' => ['athlete', 'Trenér upravil váš termín.', 'calendar_changed'],
-        'coach_approved' => ['athlete', 'Trenér schválil váš požadavek na termín.', 'calendar_approved'],
-        'coach_cancelled' => ['athlete', 'Trenér zrušil váš termín.', 'calendar_cancelled'],
-        'coach_rejected' => ['athlete', 'Trenér zamítl váš požadavek na termín.', 'calendar_rejected'],
+        'athlete_request' => ['coach', 'calendar_request_received', 'calendar_request', 'Nová žádost o termín'],
+        'athlete_request_changed' => ['coach', 'calendar_request_changed', 'calendar_request_changed', 'Změna žádosti o termín'],
+        'athlete_request_cancelled' => ['coach', 'calendar_request_cancelled', 'calendar_request_cancelled', 'Zrušení žádosti o termín'],
+        'athlete_cancelled' => ['coach', 'calendar_participation_cancelled', 'calendar_athlete_cancelled', 'Zrušení účasti'],
+        'coach_created' => ['athlete', 'calendar_event_created', 'calendar_created', 'Nový termín'],
+        'coach_changed' => ['athlete', 'calendar_event_changed', 'calendar_changed', 'Změna termínu'],
+        'coach_approved' => ['athlete', 'calendar_event_approved', 'calendar_approved', 'Schválení termínu'],
+        'coach_cancelled' => ['athlete', 'calendar_event_cancelled', 'calendar_cancelled', 'Zrušení termínu'],
+        'coach_rejected' => ['athlete', 'calendar_event_rejected', 'calendar_rejected', 'Zamítnutí termínu'],
     ];
     if (!isset($specs[$kind])) {
         throw new InvalidArgumentException('Invalid calendar push kind.');
@@ -42,7 +43,9 @@ function pushCalendarNotify(
         if ($pdo->inTransaction() || $coachId < 1 || $eventId < 1) {
             throw new LogicException('Calendar push requires a committed event.');
         }
-        [$role, $body, $type] = pushCalendarNotificationSpec($kind);
+        [$role, $templateKey, $type, $eventType] = pushCalendarNotificationSpec($kind);
+        $templates = pushLoadReminderTemplates($pdo);
+        $athletePrefix = '';
         if ($role === 'coach') {
             try {
                 if ($actorAthleteId < 1) {
@@ -61,7 +64,7 @@ function pushCalendarNotify(
                 if (mb_strlen($name, 'UTF-8') > 75) {
                     $name = mb_substr($name, 0, 74, 'UTF-8') . '…';
                 }
-                $body = 'Sportovec: ' . $name . '. ' . $body;
+                $athletePrefix = 'Sportovec: ' . $name . '. ';
             } catch (Throwable $e) {
                 error_log('Calendar push athlete name lookup failed: ' . get_class($e));
             }
@@ -74,8 +77,8 @@ function pushCalendarNotify(
                 $date = false;
             }
         }
-        $body .= $seriesAction ? ' Série od: ' : ' Termín: ';
-        $body .= $date ? $date->format('d.m.Y H:i') . '.' : 'neuveden.';
+        $dateLabel = $seriesAction ? 'Série od' : 'Termín';
+        $dateTime = $date ? $date->format('d.m.Y H:i') : 'neuveden';
         if (preg_match('//u', $location) !== 1) {
             error_log('Calendar push location is invalid.');
             $location = '';
@@ -84,12 +87,30 @@ function pushCalendarNotify(
         if ($location === '') {
             $location = 'neuvedeno';
         }
-        $body .= ' Místo: ';
-        $remaining = 240 - mb_strlen($body, 'UTF-8') - 1;
-        if (mb_strlen($location, 'UTF-8') > $remaining) {
-            $location = mb_substr($location, 0, $remaining - 1, 'UTF-8') . '…';
-        }
-        $body .= $location . '.';
+        $variables = [
+            'athlete_prefix' => $athletePrefix,
+            'date_label' => $dateLabel,
+            'date_time' => $dateTime,
+            'location' => $location,
+        ];
+        $defaultBody = pushRenderReminderTemplate(
+            pushReminderTemplateDefaults()[$templateKey],
+            $variables,
+            240,
+            'Událost v kalendáři.'
+        );
+        $body = pushRenderReminderTemplate(
+            $templates[$templateKey],
+            $variables,
+            240,
+            $defaultBody
+        );
+        $title = pushRenderReminderTemplate(
+            $templates['calendar_event_title'],
+            ['event_type' => $eventType],
+            100,
+            'TrainerApp'
+        );
         $eventKey = $operationKey !== ''
             ? $operationKey
             : 'calendar-edit:' . $eventId . ':' . bin2hex(random_bytes(16));
@@ -118,7 +139,7 @@ function pushCalendarNotify(
                     }
                 }
                 $queued += pushEnqueueNotification(
-                    $pdo, $role, $recipientId, 'TrainerApp', $body, $url, $type, 'calendar', $eventKey
+                    $pdo, $role, $recipientId, $title, $body, $url, $type, 'calendar', $eventKey
                 );
             } catch (Throwable $e) {
                 error_log('Calendar push recipient enqueue failed: ' . get_class($e));

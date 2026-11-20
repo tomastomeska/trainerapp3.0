@@ -8,6 +8,15 @@ require_once __DIR__ . '/../includes/push_notifications.php';
 requireAdminLogin();
 $pdo     = getDB();
 $adminId = $_SESSION['admin_id'] ?? null;
+$adminVideosPage = basename((string)($_SERVER['PHP_SELF'] ?? '')) === 'videos.php';
+$adminContentUrl = BASE_URL . '/admin/' . ($adminVideosPage ? 'videos.php' : 'gallery.php');
+$contentSectionLabel = $adminVideosPage ? 'Videa' : 'Galerie';
+$contentNotificationSubject = $adminVideosPage
+    ? 'Nové video od administrátora'
+    : 'Nový soubor v galerii od administrátora';
+$contentNotificationMessage = $adminVideosPage
+    ? "Administrátor přidal nové video.\n\nPřejděte do sekce Videa a prohlédněte si ho."
+    : "Administrátor přidal nové soubory do galerie TrainerApp.\n\nPřejděte do sekce Galerie a prohlédněte si je.";
 
 // Všichni aktivní trenéři
 $coaches = $pdo->query("SELECT id, name, username, email FROM coaches WHERE is_active = 1 ORDER BY name")->fetchAll();
@@ -46,7 +55,7 @@ $transformationMigrationReady = $transformationTableStmt !== false && (bool)$tra
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
         flash('danger', 'Neplatný bezpečnostní token.');
-        redirect(BASE_URL . '/admin/gallery.php');
+        redirect($adminContentUrl);
     }
 
     $action = $_POST['action'] ?? '';
@@ -71,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 : 'Migrace vrátila neočekávanou odpověď.';
             flash('danger', 'Migraci proměny se nepodařilo dokončit: ' . $message);
         }
-        redirect(BASE_URL . '/admin/gallery.php');
+        redirect($adminContentUrl);
     }
 
     if ($action === 'enable_athlete_audience') {
@@ -95,12 +104,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         FOREIGN KEY (athlete_id) REFERENCES athletes(id) ON DELETE CASCADE
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
-            flash('success', 'Galerie byla aktualizována. Lze používat vlastní názvy i všechna publika.');
+            flash('success', 'Obsah byl aktualizován. Lze používat vlastní názvy i všechna publika.');
         } catch (Throwable $e) {
             error_log('Admin gallery athlete audience migration failed: ' . $e->getMessage());
             flash('danger', 'Databázi se nepodařilo upravit. Kontaktujte správce serveru.');
         }
-        redirect(BASE_URL . '/admin/gallery.php');
+        redirect($adminContentUrl);
     }
 
     if ($action === 'update_visibility') {
@@ -121,30 +130,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($visibility === 'specific_coaches' && $specificCoachIds === []) {
             flash('danger', 'Vyberte alespoň jednoho aktivního trenéra.');
-            redirect(BASE_URL . '/admin/gallery.php');
+            redirect($adminContentUrl);
         }
         if ($postTitle === '') {
             flash('danger', 'Vyplňte vlastní název příspěvku.');
-            redirect(BASE_URL . '/admin/gallery.php');
+            redirect($adminContentUrl);
         }
         if (!$galleryPostTitleEnabled) {
             flash('danger', 'Nejprve aktualizujte galerii.');
-            redirect(BASE_URL . '/admin/gallery.php');
+            redirect($adminContentUrl);
         }
         if ($visibility === 'specific_athletes' && $specificAthleteIds === []) {
             flash('danger', 'Vyberte alespoň jednoho sportovce.');
-            redirect(BASE_URL . '/admin/gallery.php');
+            redirect($adminContentUrl);
         }
         if (!$athleteAudienceEnabled && in_array($visibility, ['all_athletes', 'specific_athletes', 'all_users'], true)) {
             flash('danger', 'Nejprve povolte všechna publika galerie.');
-            redirect(BASE_URL . '/admin/gallery.php');
+            redirect($adminContentUrl);
         }
 
-        $fileStmt = $pdo->prepare('SELECT id FROM admin_gallery_files WHERE id = ?');
+        $fileStmt = $pdo->prepare(
+            'SELECT id FROM admin_gallery_files WHERE id = ?' . ($adminVideosPage ? " AND file_type = 'video'" : " AND file_type <> 'video'")
+        );
         $fileStmt->execute([$fileId]);
         if (!$fileStmt->fetch()) {
             flash('danger', 'Soubor nebyl nalezen.');
-            redirect(BASE_URL . '/admin/gallery.php');
+            redirect($adminContentUrl);
         }
 
         try {
@@ -170,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
-            flash('success', 'Příspěvek byl upraven.');
+            flash('success', $adminVideosPage ? 'Video bylo upraveno.' : 'Příspěvek byl upraven.');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -178,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             error_log('Admin gallery visibility update failed: ' . $e->getMessage());
             flash('danger', 'Viditelnost souboru se nepodařilo změnit.');
         }
-        redirect(BASE_URL . '/admin/gallery.php');
+        redirect($adminContentUrl);
     }
 
     // Nahrání souboru
@@ -208,8 +219,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Nejprve povolte všechna publika galerie.';
         }
 
-        $allowed = ['jpg','jpeg','png','gif','webp','mp4','mov','avi','mkv','webm',
-                    'pdf','doc','docx','xls','xlsx','csv','txt','zip','rar','7z','ppt','pptx'];
+        $allowed = $adminVideosPage
+            ? ['mp4', 'mov', 'avi', 'mkv', 'webm']
+            : ['jpg','jpeg','png','gif','webp',
+               'pdf','doc','docx','xls','xlsx','csv','txt','zip','rar','7z','ppt','pptx'];
 
         $uploadDir = dirname(__DIR__) . '/uploads/gallery/admin/';
         if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
@@ -236,6 +249,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $mime  = mime_content_type($uploadDir . $newName) ?: '';
+            $isVideo = str_starts_with($mime, 'video/');
+            if ($adminVideosPage !== $isVideo) {
+                unlink($uploadDir . $newName);
+                $errors[] = $adminVideosPage
+                    ? h($origName) . ': soubor není rozpoznán jako video.'
+                    : h($origName) . ': video nahrajte v sekci Videa.';
+                continue;
+            }
             $ftype = str_starts_with($mime, 'image/') ? 'image'
                    : (str_starts_with($mime, 'video/') ? 'video' : 'document');
 
@@ -273,11 +294,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'specific_athletes' => $specificAthleteIds,
                 default => [],
             };
+            $videoNotificationTemplates = null;
+            if ($adminVideosPage) {
+                $videoNotificationTemplates = pushReminderTemplateDefaults();
+                try {
+                    $videoNotificationTemplates = pushLoadReminderTemplates($pdo);
+                } catch (Throwable $e) {
+                    error_log('Admin video notification template load failed: ' . get_class($e) . ': ' . $e->getMessage());
+                }
+            }
 
             foreach ($notifyAthleteIds as $athleteId) {
-                $subject = 'Nový soubor v galerii od administrátora';
-                $message = "Administrátor přidal nové soubory do galerie TrainerApp.\n\nPřejděte do sekce Galerie a prohlédněte si je.";
-                createAthleteNotification($athleteId, $subject, $message);
+                $notificationMessage = $adminVideosPage
+                    ? pushContentBody(
+                        'admin_gallery',
+                        ['title' => $postTitle, 'file_type' => 'video'],
+                        $videoNotificationTemplates,
+                        'athlete'
+                    )
+                    : $contentNotificationMessage;
+                createAthleteNotification($athleteId, $contentNotificationSubject, $notificationMessage);
 
                 $athleteRecipient = $athletesById[$athleteId] ?? null;
                 if ($athleteRecipient && !empty($athleteRecipient['email'])) {
@@ -288,16 +324,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $athleteName !== '' ? $athleteName : 'sportovče',
                         'athlete',
                         $postTitle,
-                        $emailExcerpt
+                        $emailExcerpt,
+                        $adminVideosPage,
+                        $adminVideosPage ? (int)$uploadedIds[0] : null
                     );
                 }
             }
 
             foreach ($notifyCoachIds as $coachId) {
+                $notificationMessage = $adminVideosPage
+                    ? pushContentBody(
+                        'admin_gallery',
+                        ['title' => $postTitle, 'file_type' => 'video'],
+                        $videoNotificationTemplates,
+                        'coach'
+                    )
+                    : $contentNotificationMessage;
                 createCoachSystemMessage(
                     $coachId,
-                    'Nový soubor v galerii od administrátora',
-                    "Administrátor přidal nové soubory do galerie TrainerApp.\n\nPřejděte do sekce Galerie a prohlédněte si je.",
+                    $contentNotificationSubject,
+                    $notificationMessage,
                     false
                 );
                 $coachRecipient = $coachesById[$coachId] ?? null;
@@ -309,7 +355,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $coachName !== '' ? $coachName : 'trenére',
                         'coach',
                         $postTitle,
-                        $emailExcerpt
+                        $emailExcerpt,
+                        $adminVideosPage,
+                        $adminVideosPage ? (int)$uploadedIds[0] : null
                     );
                 }
             }
@@ -327,8 +375,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 : ($notifyAthleteIds !== [] ? 'Sportovci byli upozorněni.' : 'Trenéři byli upozorněni.');
             $flashType = empty($errors) ? 'success' : 'warning';
             $failureLabel = empty($errors) ? '' : ' Některé soubory se nepodařilo nahrát.';
-            flash($flashType, "Nahráno $uploadedCount soubor(ů). $recipientLabel$failureLabel");
-            redirect(BASE_URL . '/admin/gallery.php');
+            $uploadedLabel = $adminVideosPage ? 'video' : 'soubor(ů)';
+            flash($flashType, "Nahráno $uploadedCount $uploadedLabel. $recipientLabel$failureLabel");
+            redirect($adminContentUrl);
         }
 
         if (!empty($errors) && $uploadedCount === 0) {
@@ -339,16 +388,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Smazání souboru
     if ($action === 'delete') {
         $fileId = intParam($_POST, 'file_id');
-        $f = $pdo->prepare("SELECT * FROM admin_gallery_files WHERE id = ?");
+        $f = $pdo->prepare(
+            'SELECT * FROM admin_gallery_files WHERE id = ?' . ($adminVideosPage ? " AND file_type = 'video'" : " AND file_type <> 'video'")
+        );
         $f->execute([$fileId]);
         $f = $f->fetch();
         if ($f) {
             $full = dirname(__DIR__) . '/uploads/gallery/admin/' . $f['file_path'];
             if (file_exists($full)) @unlink($full);
             $pdo->prepare("DELETE FROM admin_gallery_files WHERE id = ?")->execute([$fileId]);
-            flash('success', 'Soubor byl smazán.');
+            flash('success', $adminVideosPage ? 'Video bylo smazáno.' : 'Soubor byl smazán.');
         }
-        redirect(BASE_URL . '/admin/gallery.php');
+        redirect($adminContentUrl);
     }
 }
 
@@ -364,25 +415,28 @@ $adminFiles = $pdo->query("
                ? "(SELECT GROUP_CONCAT(agfa.athlete_id) FROM admin_gallery_file_athletes agfa WHERE agfa.file_id = agf.id)"
                : "NULL") . " AS athlete_ids
     FROM admin_gallery_files agf
+    WHERE agf.file_type " . ($adminVideosPage ? "= 'video'" : "<> 'video'") . "
     ORDER BY agf.created_at DESC
 ")->fetchAll();
 
-renderAdminHeader('Galerie');
+renderAdminHeader($contentSectionLabel);
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2 class="fw-bold mb-0"><i class="fas fa-images me-2 text-primary"></i>Galerie administrátora</h2>
+    <h2 class="fw-bold mb-0"><i class="fas <?= $adminVideosPage ? 'fa-video text-danger' : 'fa-images text-primary' ?> me-2"></i><?= $adminVideosPage ? 'Videa administrátora' : 'Galerie administrátora' ?></h2>
     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalUpload">
-        <i class="fas fa-cloud-upload-alt me-1"></i>Nahrát soubory
+        <i class="fas fa-cloud-upload-alt me-1"></i><?= $adminVideosPage ? 'Nahrát video' : 'Nahrát soubory' ?>
     </button>
 </div>
 
+<?php if (!$adminVideosPage): ?>
 <div class="alert <?= $transformationMigrationReady ? 'alert-success' : 'alert-info' ?> d-flex justify-content-between align-items-center gap-3 flex-wrap">
     <div>
         <i class="fas fa-chart-line me-2"></i>
         <strong>Moje proměna v čase:</strong>
         <?= $transformationMigrationReady ? 'databáze modulu je připravena.' : 'před zpřístupněním sportovcům je potřeba připravit databázi.' ?>
     </div>
+    <?php endif; ?>
     <?php if (!$transformationMigrationReady): ?>
     <form method="post" class="m-0" onsubmit="return confirm('Vytvořit tabulku pro fotografie a měření proměny sportovců?');">
         <?= csrfField() ?>
@@ -398,13 +452,13 @@ renderAdminHeader('Galerie');
 <div class="alert alert-warning d-flex justify-content-between align-items-center gap-3 flex-wrap">
     <div>
         <i class="fas fa-database me-2"></i>
-        Pro vlastní názvy příspěvků a všechna publika je potřeba jednorázově aktualizovat galerii.
+        Pro vlastní názvy příspěvků a všechna publika je potřeba jednorázově aktualizovat obsah.
     </div>
     <form method="post" class="m-0">
         <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
         <input type="hidden" name="action" value="enable_athlete_audience">
         <button type="submit" class="btn btn-warning fw-semibold">
-            <i class="fas fa-play me-1"></i>Aktualizovat galerii
+            <i class="fas fa-play me-1"></i>Aktualizovat obsah
         </button>
     </form>
 </div>
@@ -418,10 +472,10 @@ renderAdminHeader('Galerie');
 
 <?php if (empty($adminFiles)): ?>
 <div class="alert alert-light border text-center py-5">
-    <i class="fas fa-images fa-3x text-muted mb-3 d-block"></i>
-    <p class="text-muted">Zatím nejsou žádné soubory v galerii administrátora.</p>
+    <i class="fas <?= $adminVideosPage ? 'fa-video' : 'fa-images' ?> fa-3x text-muted mb-3 d-block"></i>
+    <p class="text-muted">Zatím nejsou žádná <?= $adminVideosPage ? 'videa' : 'soubory v galerii' ?> administrátora.</p>
     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalUpload">
-        <i class="fas fa-cloud-upload-alt me-1"></i>Nahrát první soubor
+        <i class="fas fa-cloud-upload-alt me-1"></i><?= $adminVideosPage ? 'Nahrát první video' : 'Nahrát první soubor' ?>
     </button>
 </div>
 <?php else: ?>
@@ -515,14 +569,14 @@ renderAdminHeader('Galerie');
             <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
             <input type="hidden" name="action" value="upload">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-cloud-upload-alt me-2"></i>Nahrát soubory do galerie</h5>
+                <h5 class="modal-title"><i class="fas fa-cloud-upload-alt me-2"></i><?= $adminVideosPage ? 'Nahrát video' : 'Nahrát soubory do galerie' ?></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Soubory <small class="text-muted">(max 200 MB každý)</small></label>
-                    <input type="file" name="files[]" class="form-control" multiple required
-                           accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar,.7z,.ppt,.pptx">
+                    <label class="form-label fw-semibold"><?= $adminVideosPage ? 'Video' : 'Soubory' ?> <small class="text-muted">(max 200 MB<?= $adminVideosPage ? '' : ' každý' ?>)</small></label>
+                    <input type="file" name="files[]" class="form-control" <?= $adminVideosPage ? '' : 'multiple' ?> required
+                           accept="<?= $adminVideosPage ? 'video/*' : 'image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar,.7z,.ppt,.pptx' ?>">
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Název příspěvku</label>

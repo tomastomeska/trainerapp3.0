@@ -71,6 +71,9 @@ renderHeader('Aktivní trénink', false, true);
 ?>
 
 <div class="d-flex align-items-center mb-3 gap-3 page-header">
+    <a href="<?= BASE_URL ?>/athlete_detail.php?id=<?= (int)$session['athlete_id'] ?>" class="btn btn-outline-secondary btn-sm text-nowrap">
+        <i class="fas fa-arrow-left me-1"></i>Zpět
+    </a>
     <div>
         <h2 class="mb-0 fw-bold">
             <i class="fas fa-stopwatch me-2 text-warning"></i>

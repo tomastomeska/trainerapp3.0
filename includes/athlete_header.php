@@ -143,6 +143,7 @@ function renderAthleteHeader(string $title = '', bool $withCharts = false, bool 
                 <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/athlete_dashboard.php"><i class="fas fa-user me-1"></i>Profil</a></li>
                 <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/athlete_medals.php"><i class="fas fa-medal me-1"></i>Moje ocenění</a></li>
                 <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/athlete_calendar.php"><i class="fas fa-calendar-alt me-1"></i>Kalendář</a></li>
+                <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/diary.php"><i class="fas fa-bell me-1"></i>Diář</a></li>
                 <li class="nav-item"><a class="nav-link" href="<?= BASE_URL ?>/athlete_special_training.php"><i class="fas fa-flag-checkered me-1"></i>Events</a></li>
                 <li class="nav-item"><a class="nav-link d-inline-flex align-items-center" href="<?= BASE_URL ?>/online_training.php"><i class="fas fa-laptop me-1"></i>Online tréninky<?php if ($onlineTrainingCount > 0): ?><span class="badge rounded-pill bg-danger ms-1" style="font-size:.65rem"><?= $onlineTrainingCount ?></span><?php endif; ?></a></li>
                 <?php if ($athlete && calculatorAppVisibleForUser('athlete', (int)$athlete['id'])): ?>

@@ -11,6 +11,7 @@ class CalendarPushPdo extends PDO
     public array $disabled = [];
     public array $logs = [];
     public array $queue = [];
+    public ?string $templatesJson = null;
     public int $lastId = 0;
     public int $failAthlete = 0;
 
@@ -54,6 +55,10 @@ class CalendarPushStatement extends PDOStatement
             $role = str_contains($this->sql, 'coach_id = ? AND athlete_id IS NULL') ? 'coach' : 'athlete';
             if (in_array($role . ':' . $params[0], $this->db->disabled, true)) {
                 $this->rows[] = 0;
+            }
+        } elseif (str_starts_with($this->sql, 'SELECT `value` FROM app_settings')) {
+            if ($this->db->templatesJson !== null) {
+                $this->rows[] = $this->db->templatesJson;
             }
         } elseif (str_starts_with($this->sql, 'SELECT id FROM push_subscriptions')) {
             $role = str_contains($this->sql, 'coach_id = ? AND athlete_id IS NULL') ? 'coach' : 'athlete';
@@ -142,6 +147,18 @@ expectCalendarPush(str_contains($lastBody, 'Termín: neuveden.') && str_contains
 pushCalendarNotify($db, 'athlete_cancelled', 5, [], 46, 'long-location', '2030-04-05 12:45:00', false, 11, str_repeat('ž', 300));
 $lastBody = end($db->queue)[2];
 expectCalendarPush(mb_strlen($lastBody, 'UTF-8') <= 240 && str_contains($lastBody, '05.04.2030 12:45') && str_contains($lastBody, '…'), 'Long names and locations must leave room for date and fit the payload.');
+$eventTemplates = pushReminderTemplateDefaults();
+$eventTemplates['calendar_event_title'] = 'Kalendář: {{event_type}}';
+$eventTemplates['calendar_request_received'] = '{{athlete_prefix}}Požadavek: {{date_label}} {{date_time}}, {{location}}.';
+$db->templatesJson = json_encode($eventTemplates, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+pushCalendarNotify($db, 'athlete_request', 5, [], 47, 'calendar-request:47', '2030-01-02 09:00:00', true, 11, 'Tělocvična');
+$lastLog = array_values($db->logs)[count($db->logs) - 1]['data'];
+$lastBody = end($db->queue)[2];
+expectCalendarPush($lastLog[5] === 'Kalendář: Nová žádost o termín', 'Calendar event title must use the saved template and event label.');
+expectCalendarPush(
+    $lastBody === 'Sportovec: Jana Nová. Požadavek: Termín 02.01.2030 09:00, Tělocvična.',
+    'Calendar event body must render its saved placeholders.'
+);
 
 $source = str_replace("\r\n", "\n", file_get_contents(__DIR__ . '/../api/calendar_delete_event.php'));
 $commitAt = strpos($source, '$pdo->commit();');

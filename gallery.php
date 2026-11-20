@@ -110,16 +110,19 @@ $athleteFolders = $athleteFolders->fetchAll();
 $adminFilesStmt = $pdo->prepare("
     SELECT agf.*
     FROM admin_gallery_files agf
-    WHERE agf.visibility IN ('all_coaches', 'all_users')
-       OR (
-           agf.visibility = 'specific_coaches'
-           AND EXISTS (
-               SELECT 1
-               FROM admin_gallery_file_coaches agfc
-               WHERE agfc.file_id = agf.id
-                 AND agfc.coach_id = ?
-           )
-       )
+    WHERE agf.file_type <> 'video'
+      AND (
+          agf.visibility IN ('all_coaches', 'all_users')
+          OR (
+              agf.visibility = 'specific_coaches'
+              AND EXISTS (
+                  SELECT 1
+                  FROM admin_gallery_file_coaches agfc
+                  WHERE agfc.file_id = agf.id
+                    AND agfc.coach_id = ?
+              )
+          )
+      )
     ORDER BY agf.created_at DESC
 ");
 $adminFilesStmt->execute([$coachId]);

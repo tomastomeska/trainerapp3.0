@@ -2,6 +2,7 @@
 /**
  * @var PDO $pdo
  * @var array $athlete
+ * @var string $coachDisplayName
  * @var bool $athletePaymentsEnabled Set by athlete_dashboard.php before this template is included.
  * @var bool $athleteSpecialTrainingEnabled
  * @var bool $mycoachAppUserCanAccess
@@ -29,6 +30,7 @@
  * @var string $supportContributorName
  * @var string $supportQrNote
  * @var array{settings: array, latest: array, height: array}|null $calculatorProfile
+ * @var int $diaryActiveReminderCount
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
 require_once __DIR__ . '/info_channel_notification.php';
@@ -369,7 +371,12 @@ renderAthleteHeader('Profil sportovce', false, true, true);
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2 class="mb-0"><i class="fas fa-user me-2 text-warning"></i>Můj profil</h2>
+    <div>
+        <h2 class="mb-0"><i class="fas fa-user me-2 text-warning"></i>Můj profil</h2>
+        <div class="small text-muted mt-1">
+            <i class="fas fa-user-tie me-1"></i>Trenér: <strong><?= h((string)($coachDisplayName ?: 'Trenér')) ?></strong>
+        </div>
+    </div>
 </div>
 
 <?php require __DIR__ . '/athlete_subscription_alert.php'; ?>
@@ -403,6 +410,18 @@ renderAthleteHeader('Profil sportovce', false, true, true);
 </div>
 
 <?php require __DIR__ . '/athlete_quick_menu.php'; ?>
+
+<?php if ($diaryActiveReminderCount > 0): ?>
+<a href="<?= BASE_URL ?>/diary.php" class="card bg-warning-subtle border border-warning-subtle shadow-sm mb-4 text-decoration-none text-dark">
+    <div class="card-body d-flex align-items-center justify-content-between gap-3">
+        <span class="fw-bold"><i class="fas fa-bell me-2 text-warning" aria-hidden="true"></i>Aktivní připomínky</span>
+        <span class="d-flex align-items-center gap-2">
+            <strong class="badge rounded-pill text-bg-warning fs-6"><?= (int)$diaryActiveReminderCount ?></strong>
+            <i class="fas fa-chevron-right text-muted" aria-hidden="true"></i>
+        </span>
+    </div>
+</a>
+<?php endif; ?>
 
 <div class="card border-0 shadow-sm mb-4 athlete-desktop-only">
     <div class="card-header bg-dark text-white"><i class="fas fa-calendar-check me-2"></i>Plán tréninků</div>

@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/athlete_header.php';
 require_once __DIR__ . '/includes/health_questionnaire.php';
 require_once __DIR__ . '/includes/medals.php';
 require_once __DIR__ . '/includes/calculators.php';
+require_once __DIR__ . '/includes/diary_reminder_helpers.php';
 
 if (!function_exists('getAthleteWeightLogById')) {
     function getAthleteWeightLogById(int $logId, int $athleteId = 0): ?array {
@@ -154,6 +155,12 @@ requireAthleteLogin();
 
 $athleteId = (int)getCurrentAthleteId();
 $pdo = getDB();
+$diaryActiveReminderCount = 0;
+try {
+    $diaryActiveReminderCount = diaryCountUpcomingReminders($pdo, 'athlete', $athleteId);
+} catch (Throwable $e) {
+    error_log('Athlete dashboard diary reminder count failed: ' . get_class($e));
+}
 paymentAccessEnsureSchema($pdo);
 
 $athleteStmt = $pdo->prepare(

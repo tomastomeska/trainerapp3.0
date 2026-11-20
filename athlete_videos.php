@@ -54,6 +54,50 @@ $sharedFiles = array_values(array_filter($sharedFiles, static function (array $f
     return is_file($legacy);
 }));
 
+$adminVideoRecipientsEnabled = (bool)$pdo->query("SHOW TABLES LIKE 'admin_gallery_file_athletes'")->fetch();
+$specificAdminVideoCondition = $adminVideoRecipientsEnabled
+    ? "OR (
+           agf.visibility = 'specific_athletes'
+           AND EXISTS (
+               SELECT 1
+               FROM admin_gallery_file_athletes agfa
+               WHERE agfa.file_id = agf.id
+                 AND agfa.athlete_id = ?
+           )
+       )"
+    : '';
+$adminVideosStmt = $pdo->prepare(
+    "SELECT agf.*
+     FROM admin_gallery_files agf
+     WHERE agf.file_type = 'video'
+       AND (
+           agf.visibility IN ('all_athletes', 'all_users')
+           $specificAdminVideoCondition
+       )
+     ORDER BY agf.created_at DESC"
+);
+$adminVideosStmt->execute($adminVideoRecipientsEnabled ? [$athleteId] : []);
+$adminVideos = array_values(array_filter($adminVideosStmt->fetchAll(), static function (array $file): bool {
+    $filePath = (string)($file['file_path'] ?? '');
+    return $filePath !== '' && is_file(__DIR__ . '/uploads/gallery/admin/' . $filePath);
+}));
+foreach ($adminVideos as &$adminVideo) {
+    $adminVideo['_source'] = 'admin';
+}
+unset($adminVideo);
+foreach ($sharedFiles as &$sharedFile) {
+    $sharedFile['_source'] = 'coach';
+}
+unset($sharedFile);
+
+$pdo->prepare(
+    "UPDATE athlete_notifications
+     SET read_at = COALESCE(read_at, NOW())
+     WHERE athlete_id = ?
+       AND read_at IS NULL
+       AND subject = 'Nové video od administrátora'"
+)->execute([$athleteId]);
+
 function buildVideoSignature(array $files): string
 {
     $parts = [];
@@ -63,9 +107,55 @@ function buildVideoSignature(array $files): string
             (string)($f['file_path'] ?? ''),
             (string)($f['created_at'] ?? ''),
             (string)($f['visibility'] ?? ''),
+            (string)($f['title'] ?? ''),
+            (string)($f['description'] ?? ''),
+            (string)($f['_source'] ?? ''),
         ]);
     }
     return sha1(implode(';', $parts));
+}
+
+function renderAdminSharedVideosSection(array $adminVideos): string
+{
+    if ($adminVideos === []) {
+        return '';
+    }
+
+    ob_start();
+    ?>
+<section class="card athlete-page-card mb-4">
+    <div class="card-header d-flex align-items-center justify-content-between gap-2">
+        <h2><i class="fas fa-user-shield me-2 text-warning"></i>Od administrátora</h2>
+        <span class="badge rounded-pill text-bg-warning"><?= count($adminVideos) ?></span>
+    </div>
+    <div class="card-body p-2 p-md-3">
+        <div class="row g-3">
+            <?php foreach ($adminVideos as $video): ?>
+            <?php
+            $videoSrc = BASE_URL . '/uploads/gallery/admin/' . rawurlencode((string)$video['file_path']);
+            $videoTitle = trim((string)($video['title'] ?? '')) ?: (string)$video['original_name'];
+            ?>
+            <div class="col-12 col-md-6" data-admin-video="<?= (int)$video['id'] ?>">
+                <div class="card border-0 shadow-sm h-100">
+                    <video controls playsinline preload="metadata" class="w-100 bg-dark rounded-top">
+                        <source src="<?= h($videoSrc) ?>" type="<?= h((string)($video['mime_type'] ?: 'video/mp4')) ?>">
+                        Váš prohlížeč nepodporuje přehrávání videa.
+                    </video>
+                    <div class="card-body">
+                        <h3 class="h6 fw-semibold"><?= h($videoTitle) ?></h3>
+                        <?php if (!empty($video['description'])): ?>
+                        <div class="text-break" style="white-space:pre-wrap"><?= h((string)$video['description']) ?></div>
+                        <?php endif; ?>
+                        <div class="small text-muted mt-2"><?= date('d.m.Y', strtotime((string)$video['created_at'])) ?></div>
+                    </div>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+<?php
+    return (string)ob_get_clean();
 }
 
 function renderSharedVideosSection(array $sharedFiles): string
@@ -121,6 +211,7 @@ function renderSharedVideosSection(array $sharedFiles): string
             <button type="button"
                     class="video-playlist-item w-100 text-start<?= $idx === 0 ? ' is-active' : '' ?>"
                     data-video-select="1"
+                    data-coach-video="<?= (int)$f['id'] ?>"
                     data-src="<?= h($videoSrc) ?>"
                     data-mime="<?= h($videoMime) ?>"
                     data-title="<?= h($f['original_name']) ?>"
@@ -146,8 +237,8 @@ function renderSharedVideosSection(array $sharedFiles): string
     return (string)ob_get_clean();
 }
 
-$sharedSignature = buildVideoSignature($sharedFiles);
-$sharedHtml = renderSharedVideosSection($sharedFiles);
+$sharedSignature = buildVideoSignature(array_merge($adminVideos, $sharedFiles));
+$sharedHtml = renderAdminSharedVideosSection($adminVideos) . renderSharedVideosSection($sharedFiles);
 
 if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
     header('Content-Type: application/json; charset=UTF-8');
@@ -163,6 +254,7 @@ renderAthleteHeader('Videa', false, true);
 ?>
 
 <div id="athleteVideosSharedSection"><?= $sharedHtml ?></div>
+<div class="alert alert-warning d-none" id="adminVideoFocusStatus" role="status">Toto video již není dostupné.</div>
 
 <style>
 .video-player-shell {
@@ -237,6 +329,30 @@ renderAthleteHeader('Videa', false, true);
 
 <script>
 let videoSignature = <?= json_encode($sharedSignature) ?>;
+
+document.addEventListener('DOMContentLoaded', function () {
+    const params = new URLSearchParams(window.location.search);
+    const adminVideoId = params.get('admin_video');
+    if (/^[1-9]\d*$/.test(adminVideoId || '')) {
+        const adminVideo = document.querySelector(`[data-admin-video="${adminVideoId}"]`);
+        if (adminVideo) {
+            adminVideo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            document.getElementById('adminVideoFocusStatus')?.classList.remove('d-none');
+        }
+    }
+
+    const coachVideoId = params.get('coach_video');
+    if (/^[1-9]\d*$/.test(coachVideoId || '')) {
+        const coachVideoButton = document.querySelector(`[data-coach-video="${coachVideoId}"]`);
+        if (coachVideoButton) {
+            coachVideoButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            selectPlaylistVideo(coachVideoButton);
+        } else {
+            document.getElementById('adminVideoFocusStatus')?.classList.remove('d-none');
+        }
+    }
+});
 
 function selectPlaylistVideo(button) {
     if (!button) return;

@@ -64,7 +64,8 @@ $specificAdminAthleteCondition = $adminAthleteRecipientsAvailable
 $adminFilesStmt = $pdo->prepare("
     SELECT agf.*
     FROM admin_gallery_files agf
-    WHERE agf.visibility IN ('all_athletes', 'all_users')
+    WHERE agf.file_type <> 'video'
+      AND agf.visibility IN ('all_athletes', 'all_users')
        $specificAdminAthleteCondition
     ORDER BY agf.created_at DESC
 ");

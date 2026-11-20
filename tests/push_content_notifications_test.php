@@ -48,9 +48,12 @@ class ContentPushStatement extends PDOStatement
         elseif (str_contains($this->sql, 'FROM info_articles')) $kind = 'info_article';
         elseif (str_contains($this->sql, 'FROM admin_gallery_files')) $kind = 'admin_gallery';
         elseif (str_contains($this->sql, 'FROM gallery_files')) $kind = 'coach_gallery';
+        elseif (str_contains($this->sql, 'FROM video_files')) $kind = 'coach_video';
         if ($kind !== null) {
             $record = $this->db->records[$kind][$params[0]] ?? null;
             if ($record && ($record['available'] ?? true)) $this->rows[] = $record;
+        } elseif (str_starts_with($this->sql, 'SELECT `value` FROM app_settings')) {
+            return true;
         } elseif (str_starts_with($this->sql, 'SELECT DISTINCT s.')) {
             $role = str_contains($this->sql, 'SELECT DISTINCT s.coach_id') ? 'coach' : 'athlete';
             $owners = [];
@@ -61,6 +64,7 @@ class ContentPushStatement extends PDOStatement
                 if (str_contains($this->sql, 'admin_gallery_file_athletes') && !in_array($sub['owner'], $this->db->allowedAthletes, true)) continue;
                 if (str_contains($this->sql, 'a.coach_id = ?') && $sub['coach'] !== $params[0]) continue;
                 if (str_contains($this->sql, 'gallery_file_athletes') && !in_array($sub['owner'], $this->db->allowedAthletes, true)) continue;
+                if (str_contains($this->sql, 'video_file_athletes') && !in_array($sub['owner'], $this->db->allowedAthletes, true)) continue;
                 $owners[$sub['owner']] = $sub['owner'];
             }
             $this->rows = array_values($owners);
@@ -179,5 +183,59 @@ $adminDelivery = ['coach_id' => 1, 'athlete_id' => null, 'subscription_id' => 10
 expectContent(pushContentDeliveryAllowed($adminDb, $adminDelivery), 'An eligible coach must receive admin gallery content.');
 $adminDb->records['admin_gallery'][31]['visibility'] = 'all_athletes';
 expectContent(!pushContentDeliveryAllowed($adminDb, $adminDelivery), 'A changed audience must suppress an already queued delivery.');
+
+$adminDb->records['admin_gallery'][32] = [
+    'id' => 32, 'title' => 'Video techniky', 'visibility' => 'all_users', 'file_type' => 'video',
+];
+pushContentNotify($adminDb, 'admin_gallery', 32);
+$videoLogs = array_slice(array_values($adminDb->logs), -2);
+expectContent($videoLogs[0]['data'][6] === '/videos.php?admin_video=32', 'Coach admin-video link is incorrect.');
+expectContent($videoLogs[1]['data'][6] === '/athlete_videos.php?admin_video=32', 'Athlete admin-video link is incorrect.');
+expectContent(str_contains($adminDb->queue[array_key_last($adminDb->queue)][2], 'Nové video od administrátora: Video techniky'), 'Admin-video push title is incorrect.');
+$adminVideoTemplates = pushReminderTemplateDefaults();
+$adminVideoTemplates['video_admin_athlete_body'] = 'Zpráva: {{video_title}}';
+expectContent(
+    pushContentBody('admin_gallery', $adminDb->records['admin_gallery'][32], $adminVideoTemplates, 'athlete') === 'Zpráva: Video techniky',
+    'Admin video text must use the editable template.'
+);
+$videoDelivery = ['coach_id' => 1, 'athlete_id' => null, 'subscription_id' => 101,
+    'notification_type' => 'content_admin_gallery', 'target_url' => '/videos.php?admin_video=32'];
+expectContent(pushContentDeliveryAllowed($adminDb, $videoDelivery), 'An eligible coach must receive admin video content.');
+
+$coachVideoDb = new ContentPushPdo();
+$coachVideoDb->records['coach_video'][41] = [
+    'id' => 41,
+    'title' => 'Technika dřepu',
+    'visibility' => 'specific_athletes',
+    'coach_id' => 1,
+    'coach_name' => 'Jan Novák',
+];
+$coachVideoDb->subscriptions[] = ['id' => 302, 'role' => 'athlete', 'owner' => 2, 'coach' => 1];
+pushContentNotify($coachVideoDb, 'coach_video', 41);
+expectContent(count($coachVideoDb->queue) === 2, 'A coach video must notify selected athletes on all active devices.');
+$coachVideoLog = array_values($coachVideoDb->logs)[0]['data'];
+expectContent($coachVideoLog[6] === '/athlete_videos.php?coach_video=41', 'Coach video link is incorrect.');
+$coachVideoQueues = array_values($coachVideoDb->queue);
+expectContent(str_contains($coachVideoQueues[0][2], 'Jan Novák sdílel video: Technika dřepu'), 'Coach video push text is incorrect.');
+$coachVideoTemplates = pushReminderTemplateDefaults();
+$coachVideoTemplates['video_coach_athlete_body'] = 'Přehrát: {{video_title}} od {{coach_name}}';
+expectContent(
+    pushContentBody('coach_video', $coachVideoDb->records['coach_video'][41], $coachVideoTemplates) === 'Přehrát: Technika dřepu od Jan Novák',
+    'Coach video text must use the editable template.'
+);
+$coachVideoDelivery = ['coach_id' => null, 'athlete_id' => 1, 'subscription_id' => 201,
+    'notification_type' => 'content_coach_video', 'target_url' => '/athlete_videos.php?coach_video=41'];
+expectContent(pushContentDeliveryAllowed($coachVideoDb, $coachVideoDelivery), 'A selected athlete must receive coach video content.');
+$coachVideoDb->records['coach_video'][41]['visibility'] = 'all_athletes';
+$coachVideoDb->allowedAthletes = [1, 2];
+pushContentNotify($coachVideoDb, 'coach_video', 41, [], [2], 'share:second-athlete');
+expectContent(count($coachVideoDb->queue) === 4, 'Sharing with a newly added athlete must notify that athlete on all active devices.');
+$shareLogs = array_slice(array_values($coachVideoDb->logs), 2);
+expectContent(
+    count($shareLogs) === 2 && array_reduce($shareLogs, static fn(bool $onlyAthleteTwo, array $log): bool => $onlyAthleteTwo && $log['data'][2] === 2, true),
+    'Sharing with a newly added athlete must not notify existing recipients.'
+);
+$coachVideoDb->records['coach_video'][41]['visibility'] = 'private';
+expectContent(!pushContentDeliveryAllowed($coachVideoDb, $coachVideoDelivery), 'A revoked coach video share must suppress queued delivery.');
 
 echo "Content push routing, preferences, deduplication and visibility recheck passed.\n";

@@ -41,8 +41,9 @@ function renderPushSettings(bool $collapsed = false): void
                     'payments' => 'Platby',
                     'surveys' => 'Ankety a dotazníky',
                     'info_channel' => 'Infokanál',
-                    'gallery' => 'Galerie',
+                    'gallery' => 'Galerie a videa',
                     'calendar_reminders' => 'Připomenutí tréninku (1 hodinu předem)',
+                    'diary_reminders' => 'Připomínky diáře (1 hodinu předem)',
                 ] as $category => $label): ?>
                     <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" id="push-category-<?= h($category) ?>" data-push-category="<?= h($category) ?>">

@@ -6,11 +6,18 @@ require_once __DIR__ . '/includes/payment_access.php';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/health_questionnaire.php';
 require_once __DIR__ . '/includes/calculators.php';
+require_once __DIR__ . '/includes/diary_reminder_helpers.php';
 
 requireLogin();
 
 $coachId = getCurrentCoachId();
 $pdo     = getDB();
+$diaryActiveReminderCount = 0;
+try {
+    $diaryActiveReminderCount = diaryCountUpcomingReminders($pdo, 'coach', (int)$coachId);
+} catch (Throwable $e) {
+    error_log('Coach dashboard diary reminder count failed: ' . get_class($e));
+}
 paymentAccessEnsureSchema($pdo);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_athlete_payment_access') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {

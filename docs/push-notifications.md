@@ -206,12 +206,51 @@ the athlete name(s) when present and the location; participating athletes get
 their own reminder. Both use the independent `calendar_reminders` category and
 open the relevant calendar event. The worker rechecks that the event is still
 approved, belongs to the recipient, and has not been rescheduled before
-delivery. Test with a new approved event and wait for the next CRON run.
+delivery. Test with a new approved event and wait for the next CRON run. The
+queue worker uses a transaction row lock without MySQL 8-only `SKIP LOCKED`
+syntax for compatibility with shared hosting database versions.
 
 To roll back the integration, restore the backed-up PHP files and pause the
 reminder CRON integration. Leave the SQL category values in place; do not
 narrow either enum while stored preferences or queued deliveries might use the
 new value.
+
+## Diary reminders
+
+Diary reminders use the same five-minute push CRON. After backing up the
+database, run `sql/push_diary_reminders.sql` in phpMyAdmin after
+`sql/push_calendar_reminders.sql`. Upload `includes/diary_reminder_helpers.php`,
+`includes/push_diary_reminders.php`, `includes/push_notifications.php`,
+`includes/push_settings.php`, `api/push_subscriptions.php`,
+`cron_push_notifications.php`, `diary.php`, `dashboard.php`,
+`athlete_dashboard.php`, `includes/dashboard_new.php`, and
+`includes/athlete_dashboard_new.php`.
+
+The CRON queues one-time, daily, and selected-weekday reminders 55–65 minutes
+before each occurrence. Stable per-occurrence and per-device keys prevent
+duplicate notifications; the worker skips a queued notification if its
+reminder was deleted, completed, or rescheduled. Notifications open the diary
+and use the separate `diary_reminders` preference switch. The diary shows
+currently active reminders in its main list and overdue or completed items
+under “Prošlé”. Dashboard links show the number of active reminders when the
+count is nonzero. No additional CRON entry is needed. A failed reminder-scan
+or enqueue step now returns HTTP 503 with the affected step in `failed_steps`;
+successful empty scans return HTTP 200 with zero queued reminders.
+
+Administrators can edit reminder notification titles and bodies in
+`admin/push_notification_templates.php`, linked under the admin **Komunikace**
+menu. For this editor, upload `admin/header.php`,
+`admin/push_notification_templates.php`, `includes/push_reminder_templates.php`,
+`includes/push_diary_reminders.php`, `includes/push_calendar_reminders.php`,
+and `includes/push_calendar_notifications.php`.
+It stores its JSON value in the existing `app_settings` table, so no
+additional SQL migration is required. The preview uses sample values. Only
+documented placeholders are accepted. Push titles remain limited to 100
+characters; calendar bodies are limited to 240 characters and diary bodies
+retain their existing 220-character limit. Calendar reminders can differ for
+athletes and coaches. The editor also includes templates for athlete requests,
+coach-created events, approvals, rejections, changes and cancellations; diary
+templates apply to both roles.
 
 ## Stage 7a: coach-athlete chat notifications
 

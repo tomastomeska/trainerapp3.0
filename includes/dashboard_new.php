@@ -16,6 +16,7 @@
  * @var string $supportContributorName
  * @var string $supportQrNote
  * @var array<int, int> $calculatorUnseenCounts
+ * @var int $diaryActiveReminderCount
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
 require_once __DIR__ . '/info_channel_notification.php';
@@ -454,6 +455,10 @@ renderHeader('Dashboard', false, true, true);
                 <span class="quick-tile__label"><i class="fas fa-calendar-alt me-1"></i>Kalendář</span>
                 <span class="quick-tile__value"><?= (int)$pendingCalendarRequestCount ?></span>
             </a>
+            <a data-shortcut="diary" href="<?= BASE_URL ?>/diary.php" class="quick-tile quick-tile-warning">
+                <span class="quick-tile__label"><i class="fas fa-bell me-1"></i>Diář</span>
+                <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
+            </a>
             <a data-shortcut="info" href="<?= BASE_URL ?>/infokanal.php" class="quick-tile quick-tile-info">
                 <span class="quick-tile__label"><i class="fas fa-lightbulb me-1"></i>Infokanál</span>
                 <span class="quick-tile__value"><?= (int)$unreadInfoCount ?></span>
@@ -523,6 +528,18 @@ renderHeader('Dashboard', false, true, true);
             </a>
 </div>
 <?php renderDashboardQuickMenu('coach', (int)$coachId, ob_get_clean()); ?>
+
+<?php if ($diaryActiveReminderCount > 0): ?>
+<a href="<?= BASE_URL ?>/diary.php" class="card border-0 shadow-sm mb-4 text-decoration-none text-dark">
+    <div class="card-body d-flex align-items-center justify-content-between gap-3">
+        <span class="fw-bold"><i class="fas fa-bell me-2 text-warning" aria-hidden="true"></i>Aktivní připomínky</span>
+        <span class="d-flex align-items-center gap-2">
+            <strong class="badge rounded-pill text-bg-warning fs-6"><?= (int)$diaryActiveReminderCount ?></strong>
+            <i class="fas fa-chevron-right text-muted" aria-hidden="true"></i>
+        </span>
+    </div>
+</a>
+<?php endif; ?>
 
 <div class="coach-dashboard-toolbar mb-4">
     <h2 class="mb-0"><i class="fas fa-users me-2 text-warning"></i>Moji sportovci</h2>

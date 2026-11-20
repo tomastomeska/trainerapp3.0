@@ -3,14 +3,14 @@
 function dashboardQuickMenuCatalog(string $role): array {
     $common = [
         'messages' => 'Zprávy', 'calendar' => 'Kalendář', 'gallery' => 'Galerie',
-        'events' => 'Events', 'online' => 'Online tréninky', 'mycoach' => 'MyCoach',
+        'diary' => 'Diář', 'events' => 'Events', 'online' => 'Online tréninky', 'mycoach' => 'MyCoach',
         'manual' => 'Návod', 'surveys' => 'Ankety', 'terms' => 'Podmínky',
         'mealplans' => 'Jídelníčky', 'calculators' => 'Kalkulačky',
     ];
     if ($role === 'coach') {
         return [
             'athletes' => 'Sportovci', 'messages' => $common['messages'],
-            'calendar' => $common['calendar'], 'info' => 'Infokanál',
+            'calendar' => $common['calendar'], 'diary' => $common['diary'], 'info' => 'Infokanál',
             'exercises' => 'Cviky', 'sets' => 'Sady', 'payments' => 'Platby',
             'mealplans' => $common['mealplans'], 'calculators' => $common['calculators'],
             'gallery' => $common['gallery'],
@@ -23,6 +23,7 @@ function dashboardQuickMenuCatalog(string $role): array {
         return [
             'messages' => $common['messages'], 'mealplans' => $common['mealplans'],
             'food' => 'Strava', 'graphs' => 'Grafy', 'calendar' => $common['calendar'],
+            'diary' => $common['diary'],
             'password' => 'Heslo', 'gallery' => $common['gallery'], 'files' => 'Soubory',
             'videos' => 'Videa', 'events' => $common['events'], 'online' => $common['online'],
             'mycoach' => $common['mycoach'], 'health' => 'Zdravotní dotazník',

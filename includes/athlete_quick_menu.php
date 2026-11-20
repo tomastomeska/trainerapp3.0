@@ -35,6 +35,10 @@ require_once __DIR__ . '/surveys.php';
         <span class="quick-tile__label"><i class="fas fa-calendar-alt me-1"></i>Kalendář</span>
         <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
     </a>
+    <a data-shortcut="diary" href="<?= BASE_URL ?>/diary.php" class="quick-tile quick-tile-warning">
+        <span class="quick-tile__label"><i class="fas fa-bell me-1"></i>Diář</span>
+        <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
+    </a>
     <a data-shortcut="password" href="<?= BASE_URL ?>/athlete_change_password.php" class="quick-tile quick-tile-muted">
         <span class="quick-tile__label"><i class="fas fa-key me-1"></i>Heslo</span>
         <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>

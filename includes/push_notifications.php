@@ -15,7 +15,7 @@ function pushNotificationInputIsValid(
     string $eventKey
 ): bool {
     if (!in_array($role, ['coach', 'athlete'], true) || $ownerId < 1
-        || !in_array($category, ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders'], true)
+        || !in_array($category, ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders'], true)
         || preg_match('/^[a-z0-9_]{1,64}$/D', $type) !== 1
         || $eventKey === '' || strlen($eventKey) > 200 || preg_match('//u', $eventKey) !== 1
     ) {
@@ -187,11 +187,12 @@ function pushClaimDelivery(PDO $pdo): ?array
     }
     $pdo->beginTransaction();
     try {
+        // The row lock serializes workers while keeping this compatible with older MySQL versions.
         $stmt = $pdo->query(
             "SELECT id FROM push_delivery_queue
              WHERE (status = 'pending' AND available_at <= NOW())
                 OR (status = 'processing' AND locked_until <= NOW())
-             ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED"
+             ORDER BY id LIMIT 1 FOR UPDATE"
         );
         $id = $stmt->fetchColumn();
         if ($id === false) {
@@ -309,6 +310,74 @@ function pushCalendarReminderDeliveryAllowed(PDO $pdo, array $delivery): bool
         return false;
     }
     return $stmt->fetchColumn() !== false;
+}
+
+function pushDiaryReminderDeliveryAllowed(PDO $pdo, array $delivery): bool
+{
+    $parts = parse_url((string)($delivery['target_url'] ?? ''));
+    if (!is_array($parts) || ($parts['path'] ?? '') !== '/diary.php') {
+        return false;
+    }
+
+    parse_str((string)($parts['query'] ?? ''), $query);
+    $reminderId = filter_var($query['focus_reminder'] ?? null, FILTER_VALIDATE_INT);
+    $occurrenceToken = is_string($query['focus_at'] ?? null) ? $query['focus_at'] : '';
+    if ($reminderId === false || $reminderId < 1 || preg_match('/^\d{8}T\d{6}$/D', $occurrenceToken) !== 1) {
+        return false;
+    }
+
+    $occurrence = DateTimeImmutable::createFromFormat(
+        '!Ymd\THis',
+        $occurrenceToken,
+        new DateTimeZone('Europe/Prague')
+    );
+    if (!$occurrence || $occurrence->format('Ymd\THis') !== $occurrenceToken) {
+        return false;
+    }
+
+    $coachId = $delivery['coach_id'] === null ? null : (int)$delivery['coach_id'];
+    $athleteId = $delivery['athlete_id'] === null ? null : (int)$delivery['athlete_id'];
+    if (($coachId === null) === ($athleteId === null)) {
+        return false;
+    }
+    $ownerType = $coachId !== null ? 'coach' : 'athlete';
+    $ownerId = $coachId ?? $athleteId;
+    $stmt = $pdo->prepare(
+        'SELECT remind_at, repeat_daily, repeat_days, completed_at
+         FROM diary_reminders
+         WHERE id = ? AND owner_type = ? AND owner_id = ?
+         LIMIT 1'
+    );
+    $stmt->execute([(int)$reminderId, $ownerType, $ownerId]);
+    $reminder = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($reminder)) {
+        return false;
+    }
+
+    $scheduled = DateTimeImmutable::createFromFormat(
+        '!Y-m-d H:i:s',
+        (string)$reminder['remind_at'],
+        new DateTimeZone('Europe/Prague')
+    );
+    if (!$scheduled || $scheduled->format('Y-m-d H:i:s') !== (string)$reminder['remind_at']
+        || $scheduled->format('H:i:s') !== $occurrence->format('H:i:s')
+        || $scheduled->format('Y-m-d') > $occurrence->format('Y-m-d')
+    ) {
+        return false;
+    }
+
+    $repeatDaily = (int)$reminder['repeat_daily'] === 1;
+    $repeatDays = (int)$reminder['repeat_days'];
+    if (!$repeatDaily && $repeatDays === 0) {
+        return $scheduled->format('Y-m-d H:i:s') === $occurrence->format('Y-m-d H:i:s')
+            && $reminder['completed_at'] === null;
+    }
+
+    if (!$repeatDaily && ($repeatDays & (1 << ((int)$occurrence->format('N') - 1))) === 0) {
+        return false;
+    }
+    return $reminder['completed_at'] === null
+        || substr((string)$reminder['completed_at'], 0, 10) < $occurrence->format('Y-m-d');
 }
 
 function pushDeliveryPayload(array $delivery): string
@@ -443,6 +512,10 @@ function pushProcessQueue(PDO $pdo, int $maxJobs = 40, int $maxSeconds = 20): in
                     && !pushCalendarReminderDeliveryAllowed($pdo, $delivery)) {
                     $result = 'skipped';
                     $error = 'calendar_event_changed';
+                } elseif ($delivery['notification_type'] === 'diary_reminder'
+                    && !pushDiaryReminderDeliveryAllowed($pdo, $delivery)) {
+                    $result = 'skipped';
+                    $error = 'diary_reminder_changed';
                 } else {
                     try {
                         $isCoach = $delivery['coach_id'] !== null;

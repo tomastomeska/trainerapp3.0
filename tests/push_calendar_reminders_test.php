@@ -10,6 +10,7 @@ class CalendarReminderTestPdo extends PDO
     public array $disabled = ['athlete:8:calendar_reminders' => true];
     public array $logs = [];
     public array $queue = [];
+    public ?string $templatesJson = null;
     public int $lastId = 0;
     public bool $transaction = false;
 
@@ -54,6 +55,8 @@ class CalendarReminderTestStatement extends PDOStatement
             $role = str_contains($this->sql, 'coach_id = ?') ? 'coach' : 'athlete';
             $key = $role . ':' . $params[0] . ':' . $params[1];
             $this->column = isset($this->db->disabled[$key]) ? 0 : false;
+        } elseif (str_contains($this->sql, 'SELECT `value` FROM app_settings')) {
+            $this->column = $this->db->templatesJson === null ? false : $this->db->templatesJson;
         } elseif (str_contains($this->sql, 'SELECT id FROM push_subscriptions')) {
             $role = str_contains($this->sql, 'coach_id = ?') ? 'coach' : 'athlete';
             $this->rows = array_map(static fn(int $id): array => ['id' => $id], $this->db->devices[$role . ':' . $params[0]] ?? []);
@@ -136,6 +139,9 @@ $db->events = [
     $makeEvent(104, '+60 minutes', 'approved', null),
     $makeEvent(105, '+55 minutes'),
 ];
+$storedTemplates = pushReminderTemplateDefaults();
+$storedTemplates['calendar_title'] = 'Za hodinu';
+$db->templatesJson = json_encode($storedTemplates, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
 $start = $now->modify('+60 minutes');
 $expectedWindow = pushCalendarReminderWindow($now);
@@ -143,6 +149,12 @@ expectCalendarReminder($expectedWindow === ['2030-01-02 08:55:00', '2030-01-02 0
 $expectedBodies = pushCalendarReminderBodies($db->events[0]);
 expectCalendarReminder($expectedBodies['athlete'] === 'Váš trénink dnes začíná v 09:00. Místo: Tělocvična.', 'Athlete reminder text is incorrect.');
 expectCalendarReminder(str_contains($expectedBodies['coach'], 'Jana Nová'), 'Coach reminder must include the athlete name.');
+$customTemplates = pushReminderTemplateDefaults();
+$customTemplates['calendar_title'] = 'Za chvíli: {{title}}';
+$customTemplates['calendar_athlete_body'] = '{{time}} — {{title}} / {{location}}';
+$customBodies = pushCalendarReminderBodies($db->events[0], $customTemplates);
+expectCalendarReminder($customBodies['title'] === 'Za chvíli: trénink', 'Calendar notification title template was not rendered.');
+expectCalendarReminder($customBodies['athlete'] === '09:00 — trénink / Tělocvična', 'Athlete calendar template was not rendered.');
 $pairedBodies = pushCalendarReminderBodies($db->events[1]);
 expectCalendarReminder(str_contains($pairedBodies['coach'], 'Jana Nová a Petr Malý'), 'Coach reminder must name both participants in a paired event.');
 expectCalendarReminder(str_contains(pushCalendarReminderBodies($db->events[4])['coach'], 'začíná událost'), 'Coach-only calendar entries must still receive a reminder.');
@@ -160,6 +172,7 @@ expectCalendarReminder(
     str_contains($coachLog[6], 'focus_event=100') && str_contains($coachLog[6], 'focus_start=20300102T090000'),
     'Reminder target must focus the correct calendar event and scheduled start.'
 );
+expectCalendarReminder($coachLog[5] === 'Za hodinu', 'The worker must use the saved calendar notification title.');
 pushQueueCalendarReminders($db, $now);
 expectCalendarReminder(count($db->queue) === 7, 'Repeated cron runs must not duplicate reminders.');
 

@@ -117,6 +117,7 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Jídla', 'icon' => 'fa-utensils', 'href' => 'meals.php', 'match' => ['meals.php']],
 				['label' => 'Medaile', 'icon' => 'fa-medal', 'href' => 'medals.php', 'match' => ['medals.php']],
 				['label' => 'Galerie', 'icon' => 'fa-images', 'href' => 'gallery.php', 'match' => ['gallery.php']],
+				['label' => 'Videa', 'icon' => 'fa-video', 'href' => 'videos.php', 'match' => ['videos.php']],
 			],
 		],
 		[
@@ -143,6 +144,7 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Infokanál', 'icon' => 'fa-lightbulb', 'href' => 'infokanal.php', 'match' => ['infokanal.php']],
 				['label' => 'Hláška po přihlášení', 'icon' => 'fa-bell', 'href' => 'login_message.php', 'match' => ['login_message.php']],
 				['label' => 'E-mailové notifikace', 'icon' => 'fa-envelope', 'href' => 'email_notifications.php', 'match' => ['email_notifications.php']],
+				['label' => 'Šablony push oznámení', 'icon' => 'fa-bell', 'href' => 'push_notification_templates.php', 'match' => ['push_notification_templates.php']],
 			],
 		],
 		[
@@ -155,6 +157,7 @@ function renderAdminHeader(string $title = ''): void {
 		[
 			'type' => 'group', 'id' => 'tools', 'label' => 'Nástroje', 'icon' => 'fa-screwdriver-wrench',
 			'items' => [
+				['label' => 'Druhy připomínek', 'icon' => 'fa-bell', 'href' => 'diary.php', 'match' => ['diary.php']],
 				['label' => 'Kalkulačky', 'icon' => 'fa-calculator', 'href' => 'calculators.php', 'match' => ['calculators.php'], 'tag' => 'Ve vývoji'],
 				['label' => 'Návod', 'icon' => 'fa-book-open', 'href' => 'manual.php', 'match' => ['manual.php']],
 				['label' => 'Errorlog', 'icon' => 'fa-triangle-exclamation', 'href' => 'errorlog.php', 'match' => ['errorlog.php', 'errorlog_user.php']],

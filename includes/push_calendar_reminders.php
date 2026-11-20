@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/push_notifications.php';
+require_once __DIR__ . '/push_reminder_templates.php';
 
 function pushCalendarReminderWindow(DateTimeImmutable $now): array
 {
@@ -25,13 +26,14 @@ function pushCalendarReminderText(string $text, string $fallback, int $limit = 2
     return $text;
 }
 
-function pushCalendarReminderBodies(array $event): array
+function pushCalendarReminderBodies(array $event, ?array $templates = null): array
 {
     $start = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)($event['starts_at'] ?? ''));
     if (!$start || $start->format('Y-m-d H:i:s') !== (string)$event['starts_at']) {
         throw new UnexpectedValueException('Calendar reminder event time is invalid.');
     }
     $time = $start->format('H:i');
+    $templates = $templates ?? pushReminderTemplateDefaults();
     $location = pushCalendarReminderText((string)($event['location'] ?? ''), 'místo neuvedeno', 100);
     $hasAthlete = (int)($event['athlete_id'] ?? 0) > 0 || (int)($event['second_athlete_id'] ?? 0) > 0;
     $title = pushCalendarReminderText((string)($event['custom_title'] ?? ''), $hasAthlete ? 'trénink' : 'událost', 80);
@@ -50,24 +52,33 @@ function pushCalendarReminderBodies(array $event): array
     }
     $participants = pushCalendarReminderText($participants, 'sportovcem', 100);
 
-    $athleteBody = pushCalendarReminderText(
-        'Váš ' . $title . ' dnes začíná v ' . $time . '. Místo: ' . $location . '.',
-        'Váš trénink dnes začíná v ' . $time . '.',
-        240
+    $athleteBody = pushRenderReminderTemplate(
+        $templates['calendar_athlete_body'],
+        ['time' => $time, 'title' => $title, 'location' => $location],
+        240,
+        'Váš trénink dnes začíná v ' . $time . '.'
     );
-    $coachBody = pushCalendarReminderText(
-        'V ' . $time . ' začíná ' . $title . ' s ' . $participants . '. Místo: ' . $location . '.',
-        'V ' . $time . ' začíná událost. Místo: ' . $location . '.',
-        240
+    $coachBody = pushRenderReminderTemplate(
+        $templates['calendar_coach_body'],
+        [
+            'time' => $time,
+            'title' => $title,
+            'participants_clause' => $hasAthlete ? ' s ' . $participants : '',
+            'location' => $location,
+        ],
+        240,
+        'V ' . $time . ' začíná ' . ($hasAthlete ? $title . ' s ' . $participants : 'událost') . '.'
     );
-    if (!$hasAthlete) {
-        $coachBody = pushCalendarReminderText(
-            'V ' . $time . ' začíná ' . $title . '. Místo: ' . $location . '.',
-            'V ' . $time . ' začíná událost. Místo: ' . $location . '.',
-            240
-        );
-    }
-    return ['athlete' => $athleteBody, 'coach' => $coachBody];
+    return [
+        'title' => pushRenderReminderTemplate(
+            $templates['calendar_title'],
+            ['title' => $title, 'time' => $time],
+            100,
+            'TrainerApp'
+        ),
+        'athlete' => $athleteBody,
+        'coach' => $coachBody,
+    ];
 }
 
 function pushQueueCalendarReminders(PDO $pdo, ?DateTimeImmutable $now = null): int
@@ -93,6 +104,8 @@ function pushQueueCalendarReminders(PDO $pdo, ?DateTimeImmutable $now = null): i
         $eventsStmt->execute([$windowStart, $windowEnd]);
         $events = $eventsStmt->fetchAll(PDO::FETCH_ASSOC);
         $queued = 0;
+        $enqueueFailures = 0;
+        $templates = $events ? pushLoadReminderTemplates($pdo) : pushReminderTemplateDefaults();
 
         foreach ($events as $event) {
             $eventId = (int)$event['id'];
@@ -102,7 +115,7 @@ function pushQueueCalendarReminders(PDO $pdo, ?DateTimeImmutable $now = null): i
                 $eventKey = 'calendar-reminder:' . $eventId . ':' . $start;
                 $compactStart = str_replace(['-', ':', ' '], '', $start);
                 $startToken = substr($compactStart, 0, 8) . 'T' . substr($compactStart, 8);
-                $bodies = pushCalendarReminderBodies($event);
+                $bodies = pushCalendarReminderBodies($event, $templates);
                 $date = substr($start, 0, 10);
                 $targetBase = '?focus_date=' . $date . '&focus_event=' . $eventId . '&focus_start=' . $startToken;
             } catch (Throwable $e) {
@@ -112,11 +125,12 @@ function pushQueueCalendarReminders(PDO $pdo, ?DateTimeImmutable $now = null): i
 
             try {
                 $queued += pushEnqueueNotification(
-                    $pdo, 'coach', $coachId, 'TrainerApp', $bodies['coach'],
+                    $pdo, 'coach', $coachId, $bodies['title'], $bodies['coach'],
                     '/calendar.php?tab=week&focus_date=' . $date . '&focus_event=' . $eventId . '&focus_start=' . $startToken,
                     'calendar_reminder', 'calendar_reminders', $eventKey
                 );
             } catch (Throwable $e) {
+                $enqueueFailures++;
                 error_log('Coach calendar reminder enqueue failed: ' . get_class($e));
             }
 
@@ -132,18 +146,22 @@ function pushQueueCalendarReminders(PDO $pdo, ?DateTimeImmutable $now = null): i
                         continue;
                     }
                     $queued += pushEnqueueNotification(
-                        $pdo, 'athlete', $athleteId, 'TrainerApp', $bodies['athlete'],
+                        $pdo, 'athlete', $athleteId, $bodies['title'], $bodies['athlete'],
                         '/athlete_calendar.php' . $targetBase,
                         'calendar_reminder', 'calendar_reminders', $eventKey
                     );
                 } catch (Throwable $e) {
+                    $enqueueFailures++;
                     error_log('Athlete calendar reminder enqueue failed: ' . get_class($e));
                 }
             }
         }
+        if ($enqueueFailures > 0) {
+            throw new RuntimeException('One or more calendar reminders could not be queued.');
+        }
         return $queued;
     } catch (Throwable $e) {
         error_log('Calendar reminder scan failed: ' . get_class($e));
-        return 0;
+        throw $e;
     }
 }

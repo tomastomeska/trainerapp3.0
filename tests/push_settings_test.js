@@ -33,7 +33,7 @@ async function setup(options) {
     for (const id of ['push-settings', 'push-status', 'push-activate', 'push-disable-all', 'push-devices', 'push-categories']) {
         elements[id] = new Element(id);
     }
-    for (const category of ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders']) {
+    for (const category of ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders']) {
         const input = new Element(category);
         input.dataset.pushCategory = category;
         elements['push-categories'].children.push(input);
@@ -97,7 +97,7 @@ async function setup(options) {
     test = await setup({ supported: true, permission: 'granted', devices: [{ id: 1, is_current: 1 }] });
     assert.strictEqual(test.elements['push-activate'].disabled, false);
     assert.match(test.elements['push-status'].textContent, /registrov/);
-    for (const category of ['surveys', 'info_channel', 'gallery', 'calendar_reminders']) {
+    for (const category of ['surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders']) {
         const categoryInput = test.elements['push-categories'].children.find((item) => item.id === category);
         assert.strictEqual(categoryInput.checked, true);
         categoryInput.checked = false;
@@ -105,7 +105,7 @@ async function setup(options) {
     }
     assert.deepStrictEqual(test.preferenceCalls, [
         ['surveys', false, 'csrf'], ['info_channel', false, 'csrf'], ['gallery', false, 'csrf'],
-        ['calendar_reminders', false, 'csrf'],
+        ['calendar_reminders', false, 'csrf'], ['diary_reminders', false, 'csrf'],
     ]);
 
     test = await setup({ supported: true, listError: true });
