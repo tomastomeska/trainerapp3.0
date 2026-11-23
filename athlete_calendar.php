@@ -414,6 +414,7 @@ if (!in_array($activeTab, ['week', 'month', 'trainings', 'apple'], true)) {
 }
 
 $venues = array_values(array_filter(getTrainingVenues(), fn($row) => !empty($row['name'])));
+$pairPartners = getAthletePairPartners($pdo, (int)$athlete['coach_id'], $athleteId);
 renderAthleteHeader('Můj kalendář', false, true);
 ?>
 
@@ -1395,6 +1396,10 @@ renderAthleteHeader('Můj kalendář', false, true);
                     <div class="small text-muted">Název</div>
                     <div class="fw-semibold" id="eventDetailTitle">-</div>
                 </div>
+                <div class="mb-2 d-none" id="eventDetailPairRow">
+                    <div class="small text-muted">Ve dvojici s</div>
+                    <div class="fw-semibold" id="eventDetailPair">-</div>
+                </div>
                 <div class="mb-2">
                     <div class="small text-muted">Termín</div>
                     <div class="fw-semibold" id="eventDetailWhen">-</div>
@@ -1480,6 +1485,19 @@ renderAthleteHeader('Můj kalendář', false, true);
                         </div>
                     </div>
 
+                    <?php if (!empty($pairPartners)): ?>
+                    <div class="mb-2 d-none" id="reservePairWrap">
+                        <label for="reservePairAthlete" class="form-label fw-semibold">Párový trénink</label>
+                        <select id="reservePairAthlete" class="form-select">
+                            <option value="">-- Bez páru (běžný trénink) --</option>
+                            <?php foreach ($pairPartners as $pairPartner): ?>
+                            <option value="<?= (int)$pairPartner['id'] ?>"><?= h($pairPartner['last_name'] . ' ' . $pairPartner['first_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="small text-muted mt-1">Můžete přidat do páru sportovce, kterého trenér povolil. Oba obdržíte potvrzení požadavku.</div>
+                    </div>
+                    <?php endif; ?>
+
                     <div class="mb-2 d-none" id="reserveDurationWrap">
                         <label for="reserveDuration" class="form-label fw-semibold">Délka události</label>
                         <select id="reserveDuration" class="form-select">
@@ -1534,6 +1552,7 @@ renderAthleteHeader('Můj kalendář', false, true);
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const csrfToken = <?= json_encode(csrfToken(), JSON_UNESCAPED_UNICODE) ?>;
+    const currentAthleteId = <?= (int)$athleteId ?>;
     const weekRangeLabel = document.getElementById('weekRangeLabel');
     const daypilotCalendarEl = document.getElementById('daypilotCalendar');
     const eventDetailModalEl = document.getElementById('eventDetailModal');
@@ -1555,6 +1574,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const reserveDurationWrap = document.getElementById('reserveDurationWrap');
     const reserveDurationInput = document.getElementById('reserveDuration');
     const reserveDurationHint = document.getElementById('reserveDurationHint');
+    const reservePairWrap = document.getElementById('reservePairWrap');
+    const reservePairAthleteInput = document.getElementById('reservePairAthlete');
     const reserveModalTitleEl = document.getElementById('reserveModalTitle');
     const reserveSubmitBtn = document.getElementById('reserveSubmitBtn');
     const reserveMakeupSuggestion = document.getElementById('reserveMakeupSuggestion');
@@ -1812,6 +1833,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function updateReservePairVisibility() {
+        if (!reservePairWrap || !reservePairAthleteInput) {
+            return;
+        }
+        const mode = reserveModeInput.value || 'create';
+        const canChoosePair = getSelectedReserveTitleType() === 'training' && (mode === 'create' || mode === 'edit');
+        reservePairWrap.classList.toggle('d-none', !canChoosePair);
+        if (!canChoosePair) {
+            reservePairAthleteInput.value = '';
+        }
+    }
+
+    function getSelectedReservePairAthleteId() {
+        if (!reservePairAthleteInput || reservePairWrap.classList.contains('d-none')) {
+            return 0;
+        }
+        return Number(reservePairAthleteInput.value || 0);
+    }
+
     function setReserveDurationFromEvent(event) {
         if (!reserveDurationInput) {
             return;
@@ -1826,6 +1866,21 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         reserveDurationInput.value = String(duration);
+    }
+
+    function getPairPartnerLabel(event) {
+        if (!event || event.is_foreign) {
+            return '';
+        }
+        const primaryId = Number(event.athlete_id || 0);
+        const secondId = Number(event.second_athlete_id || 0);
+        if (!primaryId || !secondId) {
+            return '';
+        }
+        if (secondId === currentAthleteId) {
+            return [event.first_name, event.last_name].filter(Boolean).join(' ').trim();
+        }
+        return [event.second_first_name, event.second_last_name].filter(Boolean).join(' ').trim();
     }
 
     function getEventTitle(event) {
@@ -2064,6 +2119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const title = getEventTitle(event);
         const statusMeta = getEventStatusMeta(event);
         const rescheduleRequest = getRescheduleRequestForOrigin(event);
+        const pairPartnerLabel = getPairPartnerLabel(event);
         const timeLabel = `${formatTimeCs(startDate)} - ${formatTimeCs(endDate)}`;
         const replacementSourceStart = event.replacement_for_starts_at
             ? fromSqlDateTime(event.replacement_for_starts_at)
@@ -2073,8 +2129,9 @@ document.addEventListener('DOMContentLoaded', () => {
             : '';
         const detailLine = event.is_foreign
             ? timeLabel
-            : [event.location ? `Místo: ${event.location}` : 'Místo: -', timeLabel].filter(Boolean).join('\n');
+            : [pairPartnerLabel ? `S: ${pairPartnerLabel}` : '', event.location ? `Místo: ${event.location}` : 'Místo: -', timeLabel].filter(Boolean).join('\n');
         const place = event.is_foreign ? '' : (event.location ? `\nMísto: ${event.location}` : '');
+        const pairLine = (!event.is_foreign && pairPartnerLabel) ? `\nVe dvojici s: ${pairPartnerLabel}` : '';
         const time = `\nČas: ${formatTimeCs(startDate)} - ${formatTimeCs(endDate)}`;
         const color = getEventColorScheme(event);
         const statusLine = (!event.is_foreign && statusMeta.label) ? `\nStav: ${statusMeta.label}` : '';
@@ -2092,10 +2149,10 @@ document.addEventListener('DOMContentLoaded', () => {
             text: [title, detailLine].filter(Boolean).join('\n'),
             html: isForeign
                 ? `<div style="font-weight:700;line-height:1.15;font-size:12px;">${escapeHtml(title)}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div>`
-                : `<div style="display:flex;align-items:center;font-weight:700;line-height:1.15;font-size:12px;">${syncBadgeHtml}<span>${escapeHtml(title)}</span></div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(event.location || 'Bez místa')}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div>${replacementLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(replacementLabel)}</div>` : ''}${rescheduleLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(rescheduleLabel)}</div>` : ''}`,
+                : `<div style="display:flex;align-items:center;font-weight:700;line-height:1.15;font-size:12px;">${syncBadgeHtml}<span>${escapeHtml(title)}</span></div>${pairPartnerLabel ? `<div style="font-size:11px;line-height:1.15;margin-top:2px;font-weight:600;">${escapeHtml('s ' + pairPartnerLabel)}</div>` : ''}<div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(event.location || 'Bez místa')}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div>${replacementLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(replacementLabel)}</div>` : ''}${rescheduleLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(rescheduleLabel)}</div>` : ''}`,
             toolTip: isForeign
                 ? `${title}${time}`
-                : `${title}${time}${place}${statusLine}${rescheduleRequest ? `\nPožádáno o změnu na ${formatDateCs(fromSqlDateTime(rescheduleRequest.starts_at))} v ${formatTimeCs(fromSqlDateTime(rescheduleRequest.starts_at))}` : ''}`
+                : `${title}${pairLine}${time}${place}${statusLine}${rescheduleRequest ? `\nPožádáno o změnu na ${formatDateCs(fromSqlDateTime(rescheduleRequest.starts_at))} v ${formatTimeCs(fromSqlDateTime(rescheduleRequest.starts_at))}` : ''}`
                 + (replacementSourceStart ? `\nNáhrada za ${formatDateCs(replacementSourceStart)} v ${formatTimeCs(replacementSourceStart)}` : '')
                 + (paymentLabel ? `\nStav úhrady: ${paymentLabel}` : '')
                 + (nonCancelableOwnedEvent ? '\nPoznámka: Tento termín už nelze zrušit.' : '')
@@ -2134,6 +2191,14 @@ document.addEventListener('DOMContentLoaded', () => {
         eventDetailWhenEl.textContent = `${formatDateCs(startDate)} ${formatTimeCs(startDate)} - ${formatTimeCs(endDate)}`;
         eventDetailLocationEl.textContent = event.location || '-';
         eventDetailStatusEl.textContent = statusMeta.label || 'Schváleno';
+
+        const pairRowEl = document.getElementById('eventDetailPairRow');
+        const pairValueEl = document.getElementById('eventDetailPair');
+        if (pairRowEl && pairValueEl) {
+            const pairPartnerLabel = getPairPartnerLabel(event);
+            pairValueEl.textContent = pairPartnerLabel || '-';
+            pairRowEl.classList.toggle('d-none', !pairPartnerLabel);
+        }
 
         const rescheduleInfoEl = document.getElementById('eventDetailRescheduleInfo');
         if (rescheduleInfoEl && rescheduleRequest) {
@@ -2355,6 +2420,10 @@ document.addEventListener('DOMContentLoaded', () => {
         reserveRequestChangeForEventIdInput.value = '';
         setReserveDurationFromEvent(null);
         updateReserveDurationVisibility();
+        if (reservePairAthleteInput) {
+            reservePairAthleteInput.value = '';
+        }
+        updateReservePairVisibility();
         if (reserveModalTitleEl) {
             reserveModalTitleEl.innerHTML = '<i class="fas fa-calendar-plus me-2 text-warning"></i>Rezervovat termín';
         }
@@ -2390,6 +2459,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         setReserveDurationFromEvent(event);
         updateReserveDurationVisibility();
+        updateReservePairVisibility();
+        if (reservePairAthleteInput && mode === 'edit') {
+            const pairValue = String(event.second_athlete_id || '');
+            const pairOption = Array.from(reservePairAthleteInput.options).find((option) => option.value === pairValue);
+            reservePairAthleteInput.value = pairOption ? pairValue : '';
+        }
 
         clearReserveMakeupSuggestion();
 
@@ -2950,7 +3025,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.querySelectorAll('input[name="reserveTitleType"]').forEach((input) => {
-        input.addEventListener('change', updateReserveDurationVisibility);
+        input.addEventListener('change', () => {
+            updateReserveDurationVisibility();
+            updateReservePairVisibility();
+        });
     });
 
     [reserveDateInput, reserveHourInput, reserveMinuteInput].forEach((input) => {
@@ -3019,6 +3097,7 @@ document.addEventListener('DOMContentLoaded', () => {
             starts_at: reserveStartInput.value,
             title_type: document.querySelector('input[name="reserveTitleType"]:checked')?.value || 'training',
             duration_minutes: getSelectedReserveDuration(),
+            pair_athlete_id: getSelectedReservePairAthleteId(),
             location: reserveLocationInput.value.trim(),
             is_makeup_session: reserveUseMakeupInput.checked ? 1 : 0,
         };

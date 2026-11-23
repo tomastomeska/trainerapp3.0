@@ -37,6 +37,7 @@ $startsAtRaw = trim((string)($input['starts_at'] ?? ''));
 $location = trim((string)($input['location'] ?? ''));
 $titleType = trim((string)($input['title_type'] ?? 'training'));
 $isMakeupSession = !empty($input['is_makeup_session']) ? 1 : 0;
+$pairAthleteId = (int)($input['pair_athlete_id'] ?? 0);
 
 if (!in_array($mode, ['create', 'edit', 'request_change'], true)) {
     echo json_encode(['success' => false, 'error' => 'Neplatný režim uložení']);
@@ -61,6 +62,11 @@ if (!in_array($durationMinutes, [15, 30, 45, 60], true) || !in_array($titleType,
 
 $end = clone $start;
 $end->modify('+' . $durationMinutes . ' minutes');
+
+// Pár lze přidat jen k běžnému tréninku při vytvoření nebo úpravě vlastního čekajícího požadavku.
+if ($titleType !== 'training' || $isRequestChangeMode || $pairAthleteId === $athleteId) {
+    $pairAthleteId = 0;
+}
 
 $titleLabels = [
     'training' => 'Trénink',
@@ -132,6 +138,25 @@ if (!$athlete) {
     exit;
 }
 
+$pairPartner = null;
+if ($pairAthleteId > 0) {
+    if ($isMakeupSession === 1) {
+        echo json_encode(['success' => false, 'error' => 'Náhradní termín nelze kombinovat s párovým tréninkem.']);
+        exit;
+    }
+    if (!athletesPairAllowed($pdo, (int)$athlete['coach_id'], $athleteId, $pairAthleteId)) {
+        echo json_encode(['success' => false, 'error' => 'Tohoto sportovce nemáte povoleného do páru. Povolení nastavuje trenér.']);
+        exit;
+    }
+    $pairPartnerStmt = $pdo->prepare('SELECT id, first_name, last_name, email FROM athletes WHERE id = ? AND coach_id = ? LIMIT 1');
+    $pairPartnerStmt->execute([$pairAthleteId, (int)$athlete['coach_id']]);
+    $pairPartner = $pairPartnerStmt->fetch() ?: null;
+    if (!$pairPartner) {
+        echo json_encode(['success' => false, 'error' => 'Sportovec do páru nebyl nalezen.']);
+        exit;
+    }
+}
+
 if ($isEditMode) {
     $eventStmt = $pdo->prepare(
         'SELECT id, coach_id, athlete_id, second_athlete_id, requested_by_athlete_id, approval_status, is_makeup_session, billing_month, custom_title, location, starts_at, ends_at
@@ -191,7 +216,7 @@ $billingIssueNumber = 1;
 $replacementCancellationId = null;
 $replacementCancellation = null;
 
-if (!$isEditMode && !$isRequestChangeMode && $titleType === 'training') {
+if (!$isEditMode && !$isRequestChangeMode && $titleType === 'training' && $pairAthleteId <= 0) {
     $replacementCancellation = athleteFindRequiredReplacementCancellation($pdo, (int)$athlete['coach_id'], $athleteId);
     if ($replacementCancellation) {
         $isMakeupSession = 1;
@@ -384,11 +409,13 @@ if ($overlapStmt->fetch()) {
 }
 
 $newEventId = 0;
+$previousPairAthleteId = $isEditMode ? (int)($existingEvent['second_athlete_id'] ?? 0) : 0;
 if ($isEditMode) {
     $update = $pdo->prepare(
         'UPDATE coach_calendar_events
          SET approval_status = "pending",
              coach_modified_at = NULL,
+             second_athlete_id = ?,
              is_makeup_session = ?,
              billing_month = ?,
              billing_issue_number = ?,
@@ -403,6 +430,7 @@ if ($isEditMode) {
            AND requested_by_athlete_id = ?'
     );
     $update->execute([
+        $pairAthleteId > 0 ? $pairAthleteId : null,
         $isMakeupSession,
         $billingMonthSql,
         $billingIssueNumber,
@@ -424,12 +452,13 @@ if ($isEditMode) {
     $newEventId = $eventId;
 } else {
     $insert = $pdo->prepare(
-        'INSERT INTO coach_calendar_events (coach_id, athlete_id, requested_by_athlete_id, approval_status, coach_modified_at, is_makeup_session, billing_month, billing_issue_number, series_id, color_key, custom_title, location, starts_at, ends_at)
-        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?)'
+        'INSERT INTO coach_calendar_events (coach_id, athlete_id, second_athlete_id, requested_by_athlete_id, approval_status, coach_modified_at, is_makeup_session, billing_month, billing_issue_number, series_id, color_key, custom_title, location, starts_at, ends_at)
+        VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?)'
     );
     $insert->execute([
         (int)$athlete['coach_id'],
         $athleteId,
+        $pairAthleteId > 0 ? $pairAthleteId : null,
         $athleteId,
         'pending',
         $isMakeupSession,
@@ -474,10 +503,16 @@ pushCalendarNotify(
 );
 
 $athleteName = trim((string)$athlete['first_name'] . ' ' . (string)$athlete['last_name']);
+$pairPartnerName = $pairPartner ? trim((string)$pairPartner['first_name'] . ' ' . (string)$pairPartner['last_name']) : '';
 $timeLabel = $start->format('d.m.Y H:i');
 if ($isEditMode) {
-    $subject = "Upravený požadavek termínu - {$athleteName}";
-    $body = "Sportovec {$athleteName} upravil svůj čekající požadavek na termín {$timeLabel}.";
+    if ($pairPartner) {
+        $subject = "Upravený požadavek na párový trénink - {$athleteName} + {$pairPartnerName}";
+        $body = "Sportovec {$athleteName} upravil svůj čekající požadavek na párový trénink se sportovcem {$pairPartnerName} v termínu {$timeLabel}.";
+    } else {
+        $subject = "Upravený požadavek termínu - {$athleteName}";
+        $body = "Sportovec {$athleteName} upravil svůj čekající požadavek na termín {$timeLabel}.";
+    }
     if ($location) {
         $body .= " Místo: {$location}.";
     }
@@ -485,10 +520,23 @@ if ($isEditMode) {
         $body .= " Poznámka: {$customTitle}.";
     }
     createCoachSystemMessage((int)$athlete['coach_id'], $subject, $body, true);
-    createAthleteNotification($athleteId, 'Požadavek upraven', "Tvůj čekající požadavek na termín {$timeLabel} byl upraven a čeká znovu na schválení trenérem.");
+    if ($pairPartner) {
+        createAthleteNotification($athleteId, 'Požadavek na párový trénink upraven', "Tvůj požadavek na párový trénink se sportovcem {$pairPartnerName} v termínu {$timeLabel} byl upraven a čeká znovu na schválení trenérem.");
+        createAthleteNotification((int)$pairPartner['id'], 'Požadavek na párový trénink', "Sportovec {$athleteName} upravil požadavek na párový trénink s tebou v termínu {$timeLabel}. Požadavek čeká na schválení trenérem.");
+    } else {
+        createAthleteNotification($athleteId, 'Požadavek upraven', "Tvůj čekající požadavek na termín {$timeLabel} byl upraven a čeká znovu na schválení trenérem.");
+    }
+    if ($previousPairAthleteId > 0 && $previousPairAthleteId !== $pairAthleteId) {
+        createAthleteNotification($previousPairAthleteId, 'Párový trénink zrušen', "Požadavek na párový trénink v termínu {$timeLabel} byl upraven a už tě nezahrnuje.");
+    }
 } else {
-    $subject = "Nový požadavek termínu - {$athleteName}";
-    $body = "Sportovec {$athleteName} si rezervoval termín {$timeLabel}.";
+    if ($pairPartner) {
+        $subject = "Nový požadavek na párový trénink - {$athleteName} + {$pairPartnerName}";
+        $body = "Sportovec {$athleteName} žádá o párový trénink se sportovcem {$pairPartnerName} v termínu {$timeLabel}.";
+    } else {
+        $subject = "Nový požadavek termínu - {$athleteName}";
+        $body = "Sportovec {$athleteName} si rezervoval termín {$timeLabel}.";
+    }
     if ($location) {
         $body .= " Místo: {$location}.";
     }
@@ -497,12 +545,23 @@ if ($isEditMode) {
     }
     createCoachSystemMessage((int)$athlete['coach_id'], $subject, $body, true);
 
-    createAthleteNotification($athleteId, 'Požadavek odeslán ke schválení', "Tvůj požadavek na termín {$timeLabel} čeká na schválení trenérem.");
+    if ($pairPartner) {
+        createAthleteNotification($athleteId, 'Požadavek na párový trénink odeslán', "Tvůj požadavek na párový trénink se sportovcem {$pairPartnerName} v termínu {$timeLabel} čeká na schválení trenérem.");
+        createAthleteNotification((int)$pairPartner['id'], 'Požadavek na párový trénink', "Sportovec {$athleteName} odeslal požadavek na párový trénink s tebou v termínu {$timeLabel}. Požadavek čeká na schválení trenérem.");
+    } else {
+        createAthleteNotification($athleteId, 'Požadavek odeslán ke schválení', "Tvůj požadavek na termín {$timeLabel} čeká na schválení trenérem.");
+    }
 }
 
 enqueueCoachGoogleCalendarSync((int)$athlete['coach_id'], $newEventId, 'upsert');
 enqueueCoachAppleCaldavSync((int)$athlete['coach_id'], $newEventId, 'upsert');
 enqueueAthleteAppleCaldavSync($athleteId, $newEventId, 'upsert');
+if ($pairAthleteId > 0) {
+    enqueueAthleteAppleCaldavSync($pairAthleteId, $newEventId, 'upsert');
+}
+if ($previousPairAthleteId > 0 && $previousPairAthleteId !== $pairAthleteId) {
+    enqueueAthleteAppleCaldavSync($previousPairAthleteId, $newEventId, 'delete');
+}
 processInlineCalendarSyncQueues(2, 3, 3);
 
 echo json_encode([

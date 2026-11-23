@@ -117,7 +117,7 @@ foreach ($events as &$event) {
     $eventStartTs = strtotime((string)($event['starts_at'] ?? ''));
     $canCancelByTime = ($eventStartTs !== false && $eventStartTs > time());
     $event['can_cancel'] = ($canCancelOwnership && $canCancelByTime);
-    $event['can_edit'] = ($isPending && $canCancelOwnership && $canCancelByTime);
+    $event['can_edit'] = ($isPending && $event['is_requested_by_me'] && $canCancelByTime);
     $event['can_request_change'] = (!$isPending && $canCancelOwnership && $canCancelByTime);
     $event['is_pending'] = $isPending;
     $event['was_modified_by_coach'] = !empty($event['coach_modified_at']);

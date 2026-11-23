@@ -11023,3 +11023,79 @@ if (!function_exists('mycoachAppExerciseSlugify')) {
     return trim($name, '-');
   }
 }
+
+if (!function_exists('ensureAthletePairPartnersTable')) {
+    /**
+     * Tabulka povolenych partneru pro parovy trenink (symetricky vztah mezi dvema sportovci).
+     */
+    function ensureAthletePairPartnersTable(PDO $pdo): void
+    {
+        static $ensured = false;
+        if ($ensured) {
+            return;
+        }
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS athlete_pair_partners (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                coach_id INT UNSIGNED NOT NULL,
+                athlete_id INT UNSIGNED NOT NULL,
+                partner_athlete_id INT UNSIGNED NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_athlete_pair (athlete_id, partner_athlete_id),
+                KEY idx_pair_coach (coach_id),
+                KEY idx_pair_partner (partner_athlete_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+        $ensured = true;
+    }
+}
+
+if (!function_exists('getAthletePairPartners')) {
+    /**
+     * Vrati sportovce povolene do paru s danym sportovcem (vztah plati obema smery).
+     */
+    function getAthletePairPartners(PDO $pdo, int $coachId, int $athleteId): array
+    {
+        ensureAthletePairPartnersTable($pdo);
+        $stmt = $pdo->prepare(
+            'SELECT a.id, a.first_name, a.last_name
+             FROM athlete_pair_partners p
+             JOIN athletes a ON a.id = IF(p.athlete_id = :athlete_id, p.partner_athlete_id, p.athlete_id)
+             WHERE p.coach_id = :coach_id
+               AND (p.athlete_id = :athlete_id2 OR p.partner_athlete_id = :athlete_id3)
+               AND a.coach_id = :coach_id2
+             ORDER BY a.last_name, a.first_name'
+        );
+        $stmt->execute([
+            'athlete_id' => $athleteId,
+            'coach_id' => $coachId,
+            'athlete_id2' => $athleteId,
+            'athlete_id3' => $athleteId,
+            'coach_id2' => $coachId,
+        ]);
+        return $stmt->fetchAll() ?: [];
+    }
+}
+
+if (!function_exists('athletesPairAllowed')) {
+    /**
+     * Overi, ze trener povolil parovy trenink mezi dvema sportovci (v libovolnem smeru).
+     */
+    function athletesPairAllowed(PDO $pdo, int $coachId, int $athleteId, int $partnerAthleteId): bool
+    {
+        if ($athleteId <= 0 || $partnerAthleteId <= 0 || $athleteId === $partnerAthleteId) {
+            return false;
+        }
+        ensureAthletePairPartnersTable($pdo);
+        $stmt = $pdo->prepare(
+            'SELECT id
+             FROM athlete_pair_partners
+             WHERE coach_id = ?
+               AND ((athlete_id = ? AND partner_athlete_id = ?) OR (athlete_id = ? AND partner_athlete_id = ?))
+             LIMIT 1'
+        );
+        $stmt->execute([$coachId, $athleteId, $partnerAthleteId, $partnerAthleteId, $athleteId]);
+        return (bool)$stmt->fetch();
+    }
+}

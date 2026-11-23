@@ -50,6 +50,59 @@ if (!$athlete) {
     redirect(BASE_URL . '/dashboard.php');
 }
 
+ensureAthletePairPartnersTable($pdo);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['action'] ?? ''), ['add_pair_partner', 'remove_pair_partner'], true)) {
+    $pairAction = (string)$_POST['action'];
+    $selfEditUrl = BASE_URL . '/athlete_edit.php?id=' . $athleteId . ($returnToRaw !== '' ? '&return_to=' . rawurlencode($returnTo) : '');
+
+    if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
+        flash('danger', 'Neplatný bezpečnostní token.');
+        redirect($selfEditUrl);
+    }
+
+    $partnerId = (int)($_POST['partner_athlete_id'] ?? 0);
+    $partnerStmt = $pdo->prepare('SELECT id, first_name, last_name FROM athletes WHERE id = ? AND coach_id = ?');
+    $partnerStmt->execute([$partnerId, $coachId]);
+    $partner = $partnerStmt->fetch();
+
+    if (!$partner || $partnerId === $athleteId) {
+        flash('danger', 'Vybraný sportovec není platný.');
+        redirect($selfEditUrl);
+    }
+
+    $partnerName = trim((string)$partner['first_name'] . ' ' . (string)$partner['last_name']);
+
+    if ($pairAction === 'add_pair_partner') {
+        if (athletesPairAllowed($pdo, (int)$coachId, $athleteId, $partnerId)) {
+            flash('warning', 'Tento sportovec už je do páru povolen.');
+        } else {
+            $insertPair = $pdo->prepare('INSERT INTO athlete_pair_partners (coach_id, athlete_id, partner_athlete_id) VALUES (?, ?, ?)');
+            $insertPair->execute([(int)$coachId, $athleteId, $partnerId]);
+            flash('success', 'Sportovec ' . $partnerName . ' byl povolen do párového tréninku.');
+        }
+    } else {
+        $deletePair = $pdo->prepare(
+            'DELETE FROM athlete_pair_partners
+             WHERE coach_id = ?
+               AND ((athlete_id = ? AND partner_athlete_id = ?) OR (athlete_id = ? AND partner_athlete_id = ?))'
+        );
+        $deletePair->execute([(int)$coachId, $athleteId, $partnerId, $partnerId, $athleteId]);
+        flash('success', 'Povolení párového tréninku se sportovcem ' . $partnerName . ' bylo odebráno.');
+    }
+
+    redirect($selfEditUrl);
+}
+
+$pairPartners = getAthletePairPartners($pdo, (int)$coachId, $athleteId);
+$pairPartnerIds = array_map(static fn(array $row): int => (int)$row['id'], $pairPartners);
+$pairCandidatesStmt = $pdo->prepare('SELECT id, first_name, last_name FROM athletes WHERE coach_id = ? AND id <> ? ORDER BY last_name, first_name');
+$pairCandidatesStmt->execute([$coachId, $athleteId]);
+$pairCandidates = array_values(array_filter(
+    $pairCandidatesStmt->fetchAll() ?: [],
+    static fn(array $row): bool => !in_array((int)$row['id'], $pairPartnerIds, true)
+));
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
         $error = 'Neplatný bezpečnostní token.';
@@ -225,6 +278,49 @@ renderHeader('Upravit sportovce');
                            class="btn btn-outline-secondary">Zrušit</a>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-body p-4">
+                <h5 class="fw-bold mb-1"><i class="fas fa-user-group me-2 text-warning"></i>Párový trénink – povolení sportovci</h5>
+                <p class="text-muted small mb-3">Sportovec si může při rezervaci termínu přidat do páru jen sportovce, které zde povolíte. Povolení platí oběma směry.</p>
+
+                <?php if (empty($pairPartners)): ?>
+                <p class="text-muted mb-3"><i class="fas fa-circle-info me-1"></i>Zatím není povolen žádný sportovec do páru.</p>
+                <?php else: ?>
+                <ul class="list-group mb-3">
+                    <?php foreach ($pairPartners as $pairPartner): ?>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-user me-2 text-muted"></i><?= h($pairPartner['last_name'] . ' ' . $pairPartner['first_name']) ?></span>
+                        <form method="post" class="mb-0" onsubmit="return confirm('Opravdu odebrat povolení párového tréninku?');">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="action" value="remove_pair_partner">
+                            <input type="hidden" name="partner_athlete_id" value="<?= (int)$pairPartner['id'] ?>">
+                            <input type="hidden" name="return_to" value="<?= h($returnTo) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-xmark me-1"></i>Odebrat</button>
+                        </form>
+                    </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php endif; ?>
+
+                <?php if (!empty($pairCandidates)): ?>
+                <form method="post" class="d-flex gap-2">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="action" value="add_pair_partner">
+                    <input type="hidden" name="return_to" value="<?= h($returnTo) ?>">
+                    <select name="partner_athlete_id" class="form-select" required>
+                        <option value="">-- Vyberte sportovce --</option>
+                        <?php foreach ($pairCandidates as $pairCandidate): ?>
+                        <option value="<?= (int)$pairCandidate['id'] ?>"><?= h($pairCandidate['last_name'] . ' ' . $pairCandidate['first_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="btn btn-warning fw-bold text-nowrap"><i class="fas fa-plus me-1"></i>Povolit do páru</button>
+                </form>
+                <?php else: ?>
+                <p class="text-muted small mb-0">Žádní další sportovci k povolení.</p>
+                <?php endif; ?>
             </div>
         </div>
     </div>

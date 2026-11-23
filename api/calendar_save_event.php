@@ -831,14 +831,14 @@ if ($eventId > 0) {
         pushCalendarNotify($pdo, 'coach_cancelled', $coachId, array_diff($previousParticipants, $currentParticipants), $eventId, '', (string)$existingEvent['starts_at'], false, 0, (string)($existingEvent['location'] ?? ''));
     }
 
-    if (!empty($existingEvent['athlete_id'])) {
+    $notifyParticipantIds = array_values(array_unique(array_filter([(int)($athleteId ?? 0), (int)($secondAthleteId ?? 0)])));
+    if (!empty($notifyParticipantIds)) {
         if ($changed || ($approvalAction === 'approve' && $isPendingRequest)) {
-            $athleteEventId = (int)$existingEvent['athlete_id'];
-            $athleteName = trim((string)$existingEvent['first_name'] . ' ' . (string)$existingEvent['last_name']);
+            $isPairedEvent = count($notifyParticipantIds) > 1;
             $newStartLabel = date('d.m.Y H:i', strtotime($startSql));
             if ($changed) {
-                $subject = 'Trenér upravil termín tréninku';
-                $body = 'Trenér upravil váš trénink. Nový termín: ' . $newStartLabel . '.';
+                $subject = $isPairedEvent ? 'Trenér upravil termín párového tréninku' : 'Trenér upravil termín tréninku';
+                $body = ($isPairedEvent ? 'Trenér upravil váš párový trénink.' : 'Trenér upravil váš trénink.') . ' Nový termín: ' . $newStartLabel . '.';
                 if ($location) {
                     $body .= ' Místo: ' . $location . '.';
                 }
@@ -846,16 +846,26 @@ if ($eventId > 0) {
                     $body .= ' Termín je veden jako náhrada hrazená v měsíci ' . date('m/Y', strtotime($billingMonthSql)) . '.';
                 }
             } else {
-                $subject = 'Trénink byl schválen';
-                $body = 'Trenér schválil váš termín ' . $newStartLabel . '.';
+                $subject = $isPairedEvent ? 'Párový trénink byl schválen' : 'Trénink byl schválen';
+                $body = 'Trenér schválil váš ' . ($isPairedEvent ? 'párový trénink' : 'termín') . ' ' . $newStartLabel . '.';
                 if ($location) {
                     $body .= ' Místo: ' . $location . '.';
                 }
             }
 
-            createAthleteNotification($athleteEventId, $subject, $body);
-            if (!empty($existingEvent['athlete_email'])) {
-                sendAthleteCalendarNotificationEmail((string)$existingEvent['athlete_email'], $athleteName, $subject, $body);
+            $contactsPlaceholders = implode(',', array_fill(0, count($notifyParticipantIds), '?'));
+            $contactsStmt = $pdo->prepare(
+                "SELECT id, first_name, last_name, email
+                 FROM athletes
+                 WHERE id IN ($contactsPlaceholders) AND coach_id = ?"
+            );
+            $contactsStmt->execute(array_merge($notifyParticipantIds, [$coachId]));
+            foreach ($contactsStmt->fetchAll() as $participantContact) {
+                createAthleteNotification((int)$participantContact['id'], $subject, $body);
+                if (!empty($participantContact['email'])) {
+                    $recipientName = trim((string)$participantContact['first_name'] . ' ' . (string)$participantContact['last_name']);
+                    sendAthleteCalendarNotificationEmail((string)$participantContact['email'], $recipientName !== '' ? $recipientName : 'sportovec', $subject, $body);
+                }
             }
         }
     }

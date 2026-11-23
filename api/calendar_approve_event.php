@@ -69,9 +69,13 @@ $eventStmt = $pdo->prepare(
             e.location,
             a.email AS athlete_email,
             a.first_name,
-            a.last_name
+            a.last_name,
+            a2.email AS second_athlete_email,
+            a2.first_name AS second_first_name,
+            a2.last_name AS second_last_name
      FROM coach_calendar_events e
      LEFT JOIN athletes a ON a.id = e.athlete_id
+     LEFT JOIN athletes a2 ON a2.id = e.second_athlete_id
      WHERE e.id = ? AND e.coach_id = ?
      LIMIT 1'
 );
@@ -269,9 +273,22 @@ if ($rescheduleSourceEventId > 0) {
     }
     processInlineCalendarSyncQueues(2, 3, 3);
 
-    $athleteId = (int)($event['athlete_id'] ?? 0);
-    if ($athleteId > 0) {
-        $athleteName = trim((string)($event['first_name'] ?? '') . ' ' . (string)($event['last_name'] ?? ''));
+    $notifyParticipants = [];
+    if ((int)($event['athlete_id'] ?? 0) > 0) {
+        $notifyParticipants[] = [
+            'id' => (int)$event['athlete_id'],
+            'email' => trim((string)($event['athlete_email'] ?? '')),
+            'name' => trim((string)($event['first_name'] ?? '') . ' ' . (string)($event['last_name'] ?? '')),
+        ];
+    }
+    if ((int)($event['second_athlete_id'] ?? 0) > 0) {
+        $notifyParticipants[] = [
+            'id' => (int)$event['second_athlete_id'],
+            'email' => trim((string)($event['second_athlete_email'] ?? '')),
+            'name' => trim((string)($event['second_first_name'] ?? '') . ' ' . (string)($event['second_last_name'] ?? '')),
+        ];
+    }
+    if (!empty($notifyParticipants)) {
         $timeStamp = strtotime((string)($event['starts_at'] ?? ''));
         $timeLabel = $timeStamp !== false ? date('d.m.Y H:i', $timeStamp) : 'zvolený termín';
 
@@ -282,11 +299,11 @@ if ($rescheduleSourceEventId > 0) {
             $body .= ' Místo: ' . $location . '.';
         }
 
-        createAthleteNotification($athleteId, $subject, $body);
-
-        $email = trim((string)($event['athlete_email'] ?? ''));
-        if ($email !== '') {
-            sendAthleteCalendarNotificationEmail($email, $athleteName !== '' ? $athleteName : 'sportovec', $subject, $body);
+        foreach ($notifyParticipants as $notifyParticipant) {
+            createAthleteNotification((int)$notifyParticipant['id'], $subject, $body);
+            if ($notifyParticipant['email'] !== '') {
+                sendAthleteCalendarNotificationEmail($notifyParticipant['email'], $notifyParticipant['name'] !== '' ? $notifyParticipant['name'] : 'sportovec', $subject, $body);
+            }
         }
     }
 
@@ -357,24 +374,38 @@ if ((int)($event['second_athlete_id'] ?? 0) > 0) {
 }
 processInlineCalendarSyncQueues(2, 3, 3);
 
-$athleteId = (int)($event['athlete_id'] ?? 0);
-if ($athleteId > 0) {
-    $athleteName = trim((string)($event['first_name'] ?? '') . ' ' . (string)($event['last_name'] ?? ''));
+$notifyParticipants = [];
+if ((int)($event['athlete_id'] ?? 0) > 0) {
+    $notifyParticipants[] = [
+        'id' => (int)$event['athlete_id'],
+        'email' => trim((string)($event['athlete_email'] ?? '')),
+        'name' => trim((string)($event['first_name'] ?? '') . ' ' . (string)($event['last_name'] ?? '')),
+    ];
+}
+if ((int)($event['second_athlete_id'] ?? 0) > 0) {
+    $notifyParticipants[] = [
+        'id' => (int)$event['second_athlete_id'],
+        'email' => trim((string)($event['second_athlete_email'] ?? '')),
+        'name' => trim((string)($event['second_first_name'] ?? '') . ' ' . (string)($event['second_last_name'] ?? '')),
+    ];
+}
+if (!empty($notifyParticipants)) {
+    $isPairedEvent = count($notifyParticipants) > 1;
     $timeStamp = strtotime((string)($event['starts_at'] ?? ''));
     $timeLabel = $timeStamp !== false ? date('d.m.Y H:i', $timeStamp) : 'zvolený termín';
 
-    $subject = 'Trénink byl schválen';
-    $body = 'Trenér schválil váš termín ' . $timeLabel . '.';
+    $subject = $isPairedEvent ? 'Párový trénink byl schválen' : 'Trénink byl schválen';
+    $body = 'Trenér schválil váš ' . ($isPairedEvent ? 'párový trénink' : 'termín') . ' ' . $timeLabel . '.';
     $location = trim((string)($event['location'] ?? ''));
     if ($location !== '') {
         $body .= ' Místo: ' . $location . '.';
     }
 
-    createAthleteNotification($athleteId, $subject, $body);
-
-    $email = trim((string)($event['athlete_email'] ?? ''));
-    if ($email !== '') {
-        sendAthleteCalendarNotificationEmail($email, $athleteName !== '' ? $athleteName : 'sportovec', $subject, $body);
+    foreach ($notifyParticipants as $notifyParticipant) {
+        createAthleteNotification((int)$notifyParticipant['id'], $subject, $body);
+        if ($notifyParticipant['email'] !== '') {
+            sendAthleteCalendarNotificationEmail($notifyParticipant['email'], $notifyParticipant['name'] !== '' ? $notifyParticipant['name'] : 'sportovec', $subject, $body);
+        }
     }
 }
 
