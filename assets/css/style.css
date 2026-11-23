@@ -2380,14 +2380,14 @@ body.dashboard-sidebar-layout .table-responsive {
 .exercise-block:nth-child(even) .card-header { background: #0f172a !important; }
 
 /* Keep grouped actions in one horizontal row across screen sizes. */
-:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) {
+:is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     column-gap: .5rem;
 }
 
-:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > .btn {
+:is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > .btn {
     flex: 1 1 0;
     min-width: 0;
     width: auto !important;
@@ -2404,4 +2404,44 @@ body.dashboard-sidebar-layout .table-responsive {
     width: 100%;
     min-width: 0;
     white-space: normal;
+}
+
+@media (max-width: 1399.98px) {
+    .training-session-page-header {
+        flex-wrap: wrap;
+    }
+
+    .training-session-page-header > .training-session-header-actions {
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+        margin-left: 0 !important;
+        justify-content: flex-start !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .training-session-header-actions {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch !important;
+        gap: .5rem !important;
+    }
+
+    .training-session-existing-actions {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+    }
+
+    .training-session-header-actions .form-select {
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    .training-session-header-actions > .btn {
+        width: 100% !important;
+        min-width: 0;
+        white-space: normal;
+    }
 }

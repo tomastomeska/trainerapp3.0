@@ -2,12 +2,16 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/online_training.php';
+require_once __DIR__ . '/includes/workout_set_exercise_selection.php';
+require_once __DIR__ . '/includes/exercise_database_access.php';
+require_once __DIR__ . '/includes/exercise_database_picker.php';
 require_once __DIR__ . '/includes/header.php';
 
 requireLogin();
 
 $coachId = getCurrentCoachId();
 $pdo     = getDB();
+$hasExerciseDatabaseAccess = exerciseDatabaseAccessIsEnabled($pdo, $coachId);
 $setId   = intParam($_GET, 'id');
 
 // Načtení sady (musí patřit trenérovi)
@@ -21,6 +25,7 @@ if (!$workoutSet) {
 
 $error   = null;
 $success = null;
+$items = [];
 
 // POST: uložit změny
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -45,45 +50,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect(BASE_URL . '/sada_edit.php?id=' . $setId);
             }
         }
-        $name      = trim($_POST['name'] ?? '');
-        $exercises = array_filter(array_map('intval', $_POST['exercises'] ?? []));
+        $name = trim((string)($_POST['name'] ?? ''));
         if ($name === '') {
             $error = 'Název sady nesmí být prázdný.';
-        } elseif (empty($exercises)) {
-            $error = 'Vyberte alespoň jeden cvik.';
         } else {
-            // Validace vlastnictví cviků
-            $inClause = implode(',', array_fill(0, count($exercises), '?'));
-            $params   = array_merge($exercises, [$coachId]);
-            $check    = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND (coach_id = ? OR is_global = 1)");
-            $check->execute($params);
-            if ((int)$check->fetchColumn() !== count($exercises)) {
-                $error = 'Jeden nebo více cviků vám nepatří.';
-            } else {
-                $checkRun = $pdo->prepare(
-                    "SELECT COUNT(*)
-                     FROM exercises
-                     WHERE id IN ($inClause)
-                       AND sport_type IN ('run_outdoor', 'run_treadmill')"
+            try {
+                $items = workoutSetExerciseRowsFromInput(
+                    $pdo,
+                    $coachId,
+                    is_array($_POST['exercises'] ?? null) ? $_POST['exercises'] : [],
+                    is_array($_POST['catalog_exercise_ids'] ?? null) ? $_POST['catalog_exercise_ids'] : [],
+                    is_array($_POST['named_set_item_ids'] ?? null) ? $_POST['named_set_item_ids'] : [],
+                    $setId
                 );
-                $checkRun->execute($exercises);
-                $runCount = (int)$checkRun->fetchColumn();
-                if ($runCount > 0 && count($exercises) !== 1) {
-                    $error = 'Běh (venku i na páse) může být v sadě pouze jako samostatný cvik.';
-                }
+            } catch (InvalidArgumentException $e) {
+                $error = $e->getMessage();
             }
 
             if ($error === null) {
-                $pdo->prepare('UPDATE workout_sets SET name = ? WHERE id = ? AND coach_id = ?')
-                    ->execute([$name, $setId, $coachId]);
-                $pdo->prepare('DELETE FROM workout_set_exercises WHERE workout_set_id = ?')
-                    ->execute([$setId]);
-                $ins = $pdo->prepare('INSERT INTO workout_set_exercises (workout_set_id, exercise_id, exercise_order) VALUES (?, ?, ?)');
-                foreach (array_values($exercises) as $order => $exId) {
-                    $ins->execute([$setId, $exId, $order + 1]);
+                $pdo->beginTransaction();
+                try {
+                    $pdo->prepare('UPDATE workout_sets SET name = ? WHERE id = ? AND coach_id = ?')
+                        ->execute([$name, $setId, $coachId]);
+                    $pdo->prepare('DELETE FROM workout_set_exercises WHERE workout_set_id = ?')->execute([$setId]);
+                    $insert = $pdo->prepare(
+                        'INSERT INTO workout_set_exercises (workout_set_id, exercise_id, exercise_name_snapshot, exercise_order)
+                         VALUES (?, ?, ?, ?)'
+                    );
+                    foreach ($items as $order => $item) {
+                        $insert->execute([$setId, $item['exercise_id'], $item['exercise_name_snapshot'], $order + 1]);
+                    }
+                    $pdo->commit();
+                    flash('success', 'Sada byla upravena.');
+                    redirect(BASE_URL . '/sady.php');
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    error_log('Updating workout set failed: ' . $e->getMessage());
+                    $error = 'Sadu se nepodařilo uložit.';
                 }
-                flash('success', 'Sada byla upravena.');
-                redirect(BASE_URL . '/sady.php');
             }
         }
     }
@@ -91,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Načtení aktuálních cviků v sadě
 $stmtItems = $pdo->prepare(
-    'SELECT wse.exercise_id, wse.exercise_order
+    'SELECT wse.id, wse.exercise_id, wse.exercise_name_snapshot, wse.exercise_order
      FROM workout_set_exercises wse
      WHERE wse.workout_set_id = ?
      ORDER BY wse.exercise_order'
@@ -140,7 +146,7 @@ renderHeader('Upravit sadu');
         <p class="small text-muted">Příloha bez cviku se přiřadí k celé sadě. Vybraný cvik ji zobrazí pouze u tohoto cviku. Při vytvoření online tréninku se přílohy zkopírují.</p>
         <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
             <?= csrfField() ?><input type="hidden" name="action" value="add_set_attachment">
-            <div class="col-md-3"><label class="form-label small">Vazba</label><select name="attachment_exercise_id" class="form-select"><option value="0">Celá sada</option><?php foreach ($currentExercises as $currentExercise): ?><option value="<?= (int)$currentExercise['exercise_id'] ?>"><?php foreach ($exercises as $availableExercise) { if ((int)$availableExercise['id'] === (int)$currentExercise['exercise_id']) { echo h($availableExercise['name']); break; } } ?></option><?php endforeach; ?></select></div>
+            <div class="col-md-3"><label class="form-label small">Vazba</label><select name="attachment_exercise_id" class="form-select"><option value="0">Celá sada</option><?php foreach ($currentExercises as $currentExercise): ?><?php if (!empty($currentExercise['exercise_id'])): ?><option value="<?= (int)$currentExercise['exercise_id'] ?>"><?php foreach ($exercises as $availableExercise) { if ((int)$availableExercise['id'] === (int)$currentExercise['exercise_id']) { echo h($availableExercise['name']); break; } } ?></option><?php endif; ?><?php endforeach; ?></select></div>
             <div class="col-md-3"><input type="file" name="set_attachment" class="form-control" accept="image/*,video/*"></div>
             <div class="col-md-4"><input type="url" name="external_url" class="form-control" placeholder="Odkaz na video"></div>
             <div class="col-md-2"><button class="btn btn-warning w-100">Přidat</button></div>
@@ -182,6 +188,14 @@ renderHeader('Upravit sadu');
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
+                                <input type="hidden" name="catalog_exercise_ids[]" value="">
+                                <input type="hidden" name="named_set_item_ids[]" value="<?= empty($ce['exercise_id']) ? (int)$ce['id'] : '' ?>">
+                                <div class="catalog-selection-label small text-success mt-1"><?= empty($ce['exercise_id']) ? h($ce['exercise_name_snapshot']) : '' ?></div>
+                                <?php if ($hasExerciseDatabaseAccess): ?>
+                                    <button type="button" class="btn btn-outline-warning btn-sm mt-2" data-open-exercise-database-picker>
+                                        <i class="fas fa-database me-1"></i>Vybrat z Databáze cviků
+                                    </button>
+                                <?php endif; ?>
                             </div>
                             <button type="button" class="btn btn-outline-danger btn-sm remove-slot mt-1">
                                 <i class="fas fa-times"></i>
@@ -196,6 +210,14 @@ renderHeader('Upravit sadu');
                                 <option value="">– vyberte cvik –</option>
                                 <?= $exerciseOptionsHtml ?>
                             </select>
+                            <input type="hidden" name="catalog_exercise_ids[]" value="">
+                            <input type="hidden" name="named_set_item_ids[]" value="">
+                            <div class="catalog-selection-label small text-success mt-1"></div>
+                            <?php if ($hasExerciseDatabaseAccess): ?>
+                                <button type="button" class="btn btn-outline-warning btn-sm mt-2" data-open-exercise-database-picker>
+                                    <i class="fas fa-database me-1"></i>Vybrat z Databáze cviků
+                                </button>
+                            <?php endif; ?>
                         </div>
                         <button type="button" class="btn btn-outline-danger btn-sm remove-slot mt-1" style="display:none">
                             <i class="fas fa-times"></i>
@@ -220,8 +242,11 @@ renderHeader('Upravit sadu');
     </div>
 </div>
 
+<?php if ($hasExerciseDatabaseAccess) { renderExerciseDatabasePicker(); } ?>
+
 <script>
     const exerciseOptions = <?= json_encode($exerciseOptionsHtml, JSON_UNESCAPED_UNICODE) ?>;
+    const hasExerciseDatabaseAccess = <?= $hasExerciseDatabaseAccess ? 'true' : 'false' ?>;
 
     function csThumb(photo, size) {
         if (photo) {
@@ -233,6 +258,14 @@ renderHeader('Upravit sadu');
     function initCustomSelect(nativeSel) {
         var opts = Array.from(nativeSel.options);
         nativeSel.style.display = 'none';
+        nativeSel.addEventListener('change', function() {
+            var slot = nativeSel.closest('.exercise-slot');
+            if (slot) {
+                slot.querySelector('[name="catalog_exercise_ids[]"]').value = '';
+                slot.querySelector('[name="named_set_item_ids[]"]').value = '';
+                slot.querySelector('.catalog-selection-label').textContent = '';
+            }
+        });
 
         var wrapper = document.createElement('div');
         wrapper.className = 'cs-wrapper position-relative';
@@ -285,6 +318,7 @@ renderHeader('Upravit sadu');
                 });
                 item.addEventListener('click', function() {
                     nativeSel.value = opt.value;
+                    nativeSel.dispatchEvent(new Event('change', { bubbles: true }));
                     updateTrigger();
                     closePanel();
                 });
@@ -310,6 +344,7 @@ renderHeader('Upravit sadu');
                     '<i class="fas fa-chevron-down text-muted small"></i>';
             }
         }
+        nativeSel.addEventListener('change', updateTrigger);
 
         function openPanel() {
             renderOpts('');
@@ -353,6 +388,27 @@ renderHeader('Upravit sadu');
         var wrap = document.createElement('div');
         wrap.className = 'flex-grow-1';
         wrap.appendChild(sel);
+        var catalogId = document.createElement('input');
+        catalogId.type = 'hidden';
+        catalogId.name = 'catalog_exercise_ids[]';
+        catalogId.value = '';
+        wrap.appendChild(catalogId);
+        var namedId = document.createElement('input');
+        namedId.type = 'hidden';
+        namedId.name = 'named_set_item_ids[]';
+        namedId.value = '';
+        wrap.appendChild(namedId);
+        var selectedLabel = document.createElement('div');
+        selectedLabel.className = 'catalog-selection-label small text-success mt-1';
+        wrap.appendChild(selectedLabel);
+        if (hasExerciseDatabaseAccess) {
+            var catalogButton = document.createElement('button');
+            catalogButton.type = 'button';
+            catalogButton.className = 'btn btn-outline-warning btn-sm mt-2';
+            catalogButton.setAttribute('data-open-exercise-database-picker', '');
+            catalogButton.innerHTML = '<i class="fas fa-database me-1"></i>Vybrat z Databáze cviků';
+            wrap.appendChild(catalogButton);
+        }
         var badge = document.createElement('span');
         badge.className = 'badge bg-warning text-dark mt-2';
         badge.textContent = num + '.';
@@ -393,6 +449,22 @@ renderHeader('Upravit sadu');
         initCustomSelect(slot.querySelector('.exercise-select'));
     });
     updateRemoveButtons();
+
+    document.addEventListener('exercise-database:selected', function(event) {
+        var trigger = event.detail.trigger;
+        var exercise = event.detail.exercise;
+        var slot = trigger && trigger.closest('.exercise-slot');
+        if (!slot) return;
+        var select = slot.querySelector('.exercise-select');
+        select.value = '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        slot.querySelector('[name="catalog_exercise_ids[]"]').value = exercise.id;
+        slot.querySelector('.catalog-selection-label').textContent =
+            exercise.name + (exercise.nameCs && exercise.nameCs.trim() && exercise.nameCs.trim().toLocaleLowerCase() !== exercise.name.toLocaleLowerCase()
+                ? ' (' + exercise.nameCs.trim() + ')' : '');
+        var visibleTrigger = select.parentNode.querySelector('.cs-trigger');
+        if (visibleTrigger) visibleTrigger.innerHTML = '<span class="text-muted flex-grow-1 small">– vyberte cvik –</span><i class="fas fa-chevron-down text-muted small"></i>';
+    });
 </script>
 
 <?php renderFooter(); ?>

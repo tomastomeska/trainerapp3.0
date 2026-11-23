@@ -107,6 +107,7 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Vyúčtování online', 'icon' => 'fa-file-invoice-dollar', 'href' => 'online_training_billing.php', 'match' => ['online_training_billing.php']],
 				['label' => 'Sportoviště', 'icon' => 'fa-map-location-dot', 'href' => 'venues.php', 'match' => ['venues.php']],
 				['label' => 'Events', 'icon' => 'fa-flag-checkered', 'href' => 'events.php', 'match' => ['events.php']],
+				['label' => 'Tréninkové plány', 'icon' => 'fa-clipboard-list', 'href' => 'training_plans.php', 'match' => ['training_plans.php']],
 			],
 		],
 		[
@@ -164,6 +165,7 @@ function renderAdminHeader(string $title = ''): void {
 		[
 			'type' => 'group', 'id' => 'tools', 'label' => 'Nástroje', 'icon' => 'fa-screwdriver-wrench',
 			'items' => [
+				['label' => 'Příprava sad a tréninků', 'icon' => 'fa-database', 'href' => 'workout_set_name_migration.php', 'match' => ['workout_set_name_migration.php']],
 				['label' => 'Druhy připomínek', 'icon' => 'fa-bell', 'href' => 'diary.php', 'match' => ['diary.php']],
 				['label' => 'Kalkulačky', 'icon' => 'fa-calculator', 'href' => 'calculators.php', 'match' => ['calculators.php'], 'tag' => 'Ve vývoji'],
 				['label' => 'Návod', 'icon' => 'fa-book-open', 'href' => 'manual.php', 'match' => ['manual.php']],

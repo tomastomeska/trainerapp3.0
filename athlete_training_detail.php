@@ -38,7 +38,10 @@ $exercises = getSessionExercises($sessionId, (int)$session['workout_set_id']);
 
 $seriesByExercise = [];
 foreach ($exercises as $ex) {
-    $seriesByExercise[$ex['exercise_id']] = getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
+    $exerciseKey = (int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0);
+    $seriesByExercise[$exerciseKey] = !empty($ex['session_exercise_id'])
+        ? getSeriesForSessionExercise($sessionId, (int)$ex['session_exercise_id'])
+        : getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
 }
 
 // Fotky
@@ -113,7 +116,7 @@ renderAthleteHeader('Detail tréninku');
     </div>
     <div class="card-body p-0">
     <?php foreach ($exercises as $ex):
-        $series = $seriesByExercise[$ex['exercise_id']] ?? [];
+        $series = $seriesByExercise[(int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0)] ?? [];
     ?>
     <div class="p-3 border-bottom">
         <div class="fw-bold mb-2">

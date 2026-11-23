@@ -43,10 +43,11 @@ $stmtSets->execute([$coachId]);
 $workoutSets = $stmtSets->fetchAll(PDO::FETCH_ASSOC);
 
 $stmtSetExercises = $pdo->prepare(
-    'SELECT wse.workout_set_id, wse.exercise_id, wse.exercise_order, e.name AS exercise_name
+    'SELECT wse.workout_set_id, wse.exercise_id, wse.exercise_order,
+            COALESCE(wse.exercise_name_snapshot, e.name) AS exercise_name
      FROM workout_set_exercises wse
      JOIN workout_sets ws ON ws.id = wse.workout_set_id
-     JOIN exercises e ON e.id = wse.exercise_id
+     LEFT JOIN exercises e ON e.id = wse.exercise_id
     WHERE ' . ((workoutSetsHasColumn('is_global') && workoutSetsHasColumn('description')) ? '(ws.coach_id = ? OR ws.is_global = 1)' : 'ws.coach_id = ?') . $activeSetFilter . '
      ORDER BY ws.name, wse.exercise_order'
 );
@@ -71,7 +72,7 @@ foreach ($setExerciseRows as $row) {
     }
     $eid = (int)$row['exercise_id'];
     $setExercisesMap[$setId][] = [
-        'exercise_id' => $eid,
+        'exercise_id' => $row['exercise_id'] !== null ? $eid : null,
         'exercise_order' => (int)$row['exercise_order'],
         'exercise_name' => (string)$row['exercise_name'],
         'sport_type' => $exerciseTypes[$eid] ?? 'standard',
@@ -106,9 +107,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Vybraná sada nepatří pod váš profil nebo je archivovaná.';
     }
 
-    $exerciseIds = array_map('intval', (array)($_POST['exercise_id'] ?? []));
-    if (empty($exerciseIds)) {
+    $exerciseOrders = array_map('intval', (array)($_POST['exercise_order'] ?? []));
+    if (empty($exerciseOrders)) {
         $errors[] = 'Vybraná sada neobsahuje žádné cviky.';
+    } else {
+        $validOrders = array_map(
+            static fn(array $item): int => (int)$item['exercise_order'],
+            $setExercisesMap[$workoutSetId] ?? []
+        );
+        sort($exerciseOrders);
+        sort($validOrders);
+        if ($exerciseOrders !== $validOrders || count($exerciseOrders) !== count(array_unique($exerciseOrders))) {
+            $errors[] = 'Seznam cviků neodpovídá vybrané sadě.';
+        }
     }
 
     if (empty($errors)) {
@@ -139,20 +150,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
                 $sessionId = (int)$pdo->lastInsertId();
 
-                $snapshotStmt = $pdo->prepare(
-                    'INSERT INTO training_session_exercises (session_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed)
-                     SELECT ?, wse.exercise_id, wse.exercise_order, e.name, e.sport_type, e.is_timed
-                     FROM workout_set_exercises wse
-                     JOIN exercises e ON e.id = wse.exercise_id
-                     WHERE wse.workout_set_id = ?
-                     ORDER BY wse.exercise_order ASC'
+                snapshotWorkoutSetExercises($pdo, $sessionId, $workoutSetId);
+                $sessionExerciseStmt = $pdo->prepare(
+                    'SELECT id, exercise_id, exercise_order FROM training_session_exercises WHERE session_id = ?'
                 );
-                $snapshotStmt->execute([$sessionId, $workoutSetId]);
+                $sessionExerciseStmt->execute([$sessionId]);
+                $sessionExercisesByOrder = [];
+                foreach ($sessionExerciseStmt->fetchAll(PDO::FETCH_ASSOC) as $sessionExercise) {
+                    $sessionExercisesByOrder[(int)$sessionExercise['exercise_order']] = $sessionExercise;
+                }
 
                 // Zjistit sport_type z prvního cviku v sadě
                 $stmtSportType = $pdo->prepare(
                     'SELECT e.sport_type FROM workout_set_exercises wse
-                     JOIN exercises e ON e.id = wse.exercise_id
+                     LEFT JOIN exercises e ON e.id = wse.exercise_id
                      WHERE wse.workout_set_id = ?
                      ORDER BY wse.exercise_order ASC LIMIT 1'
                 );
@@ -368,15 +379,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $insSeries = $pdo->prepare(
-                    'INSERT INTO session_series (session_id, exercise_id, series_order, weight, reps, assistance_reps)
-                     VALUES (?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO session_series (session_id, exercise_id, training_session_exercise_id, series_order, weight, reps, assistance_reps)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
 
                 $createdSeries = 0;
-                foreach ($exerciseIds as $exerciseId) {
-                    $weights = $_POST['weight'][$exerciseId] ?? [];
-                    $repsArr = $_POST['reps'][$exerciseId] ?? [];
-                    $assistArr = $_POST['assist'][$exerciseId] ?? [];
+                foreach ($exerciseOrders as $exerciseOrder) {
+                    $sessionExercise = $sessionExercisesByOrder[$exerciseOrder] ?? null;
+                    if (!$sessionExercise) {
+                        continue;
+                    }
+                    $weights = $_POST['weight'][$exerciseOrder] ?? [];
+                    $repsArr = $_POST['reps'][$exerciseOrder] ?? [];
+                    $assistArr = $_POST['assist'][$exerciseOrder] ?? [];
 
                     $count = max(count($weights), count($repsArr), count($assistArr));
                     for ($i = 0; $i < $count; $i++) {
@@ -393,7 +408,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         $insSeries->execute([
                             $sessionId,
-                            $exerciseId,
+                            $sessionExercise['exercise_id'],
+                            (int)$sessionExercise['id'],
                             $i + 1,
                             $weight,
                             $reps,
@@ -567,7 +583,7 @@ function renderSetExercises(setId) {
             <div class="card-header bg-dark text-white d-flex align-items-center">
                 <span class="badge bg-warning text-dark me-2">${ex.exercise_order}</span>
                 <span class="fw-bold">${escHtml(ex.exercise_name)}</span>
-                <input type="hidden" name="exercise_id[]" value="${ex.exercise_id}">
+                <input type="hidden" name="exercise_order[]" value="${ex.exercise_order}">
             </div>
             <div class="card-body p-0">`;
         if (ex.sport_type === 'golf') {
@@ -577,7 +593,7 @@ function renderSetExercises(setId) {
         } else if (ex.sport_type === 'run_outdoor') {
             html += renderRunOutdoorForm();
         } else {
-            html += renderStandardExerciseForm(ex.exercise_id);
+            html += renderStandardExerciseForm(ex.exercise_order);
         }
         html += `</div></div>`;
     });
@@ -589,7 +605,7 @@ function renderSetExercises(setId) {
     exercises.forEach((ex) => {
         if (ex.sport_type === 'standard') {
             for (let i = 0; i < 4; i++) {
-                addSeriesRow(ex.exercise_id);
+                addSeriesRow(ex.exercise_order);
             }
         } else if (ex.sport_type === 'golf') {
             setupGolfCourseSelect();

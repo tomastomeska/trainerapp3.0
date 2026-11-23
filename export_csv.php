@@ -67,7 +67,9 @@ foreach ($exercises as $ex) {
         fputcsv($out, ['#', 'Váha celkem (kg)', 'Opakování', 'Dopomoc', 'Objem (kg×rep)'], ';');
     }
 
-    $series = getSeriesForExercise($sessionId, $ex['exercise_id']);
+    $series = !empty($ex['session_exercise_id'])
+        ? getSeriesForSessionExercise($sessionId, (int)$ex['session_exercise_id'])
+        : getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
     foreach ($series as $s) {
         $totalWeight = number_format((float)$s['weight'] + (float)($s['equipment_weight'] ?? 0), 2, ',', '');
         if ($exerciseMode === 'timed') {

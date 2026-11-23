@@ -25,7 +25,8 @@ if (!$input || !verifyCsrf((string)($input['csrf_token'] ?? ''))) {
 
 $coachId = getCurrentCoachId();
 $sessionId = (int)($input['session_id'] ?? 0);
-$exerciseId = (int)($input['exercise_id'] ?? 0);
+$sessionExerciseId = (int)($input['session_exercise_id'] ?? 0);
+$legacyExerciseId = (int)($input['exercise_id'] ?? 0);
 $action = (string)($input['action'] ?? '');
 $newExerciseId = (int)($input['new_exercise_id'] ?? 0);
 
@@ -33,7 +34,7 @@ if (!in_array($action, ['remove', 'replace'], true)) {
     respondJson(['success' => false, 'error' => 'Neplatná akce'], 400);
 }
 
-if ($sessionId <= 0 || $exerciseId <= 0) {
+if ($sessionId <= 0 || ($sessionExerciseId <= 0 && $legacyExerciseId <= 0)) {
     respondJson(['success' => false, 'error' => 'Neplatná data'], 400);
 }
 
@@ -77,19 +78,21 @@ try {
     }
 
     $stmtSnapshot = $pdo->prepare(
-        'SELECT exercise_order, sport_type
+        'SELECT id, exercise_id, exercise_order, sport_type
          FROM training_session_exercises
-         WHERE session_id = ? AND exercise_id = ?
+         WHERE session_id = ? AND ' . ($sessionExerciseId > 0 ? 'id = ?' : 'exercise_id = ?') . '
          LIMIT 1'
     );
-    $stmtSnapshot->execute([$sessionId, $exerciseId]);
+    $stmtSnapshot->execute([$sessionId, $sessionExerciseId > 0 ? $sessionExerciseId : $legacyExerciseId]);
     $snapshot = $stmtSnapshot->fetch();
     if (!$snapshot) {
         throw new RuntimeException('Cvik v tomto tréninku nenalezen');
     }
+    $sessionExerciseId = (int)$snapshot['id'];
+    $exerciseId = (int)($snapshot['exercise_id'] ?? 0);
 
     if ($action === 'replace') {
-        if ($newExerciseId === $exerciseId) {
+        if ($newExerciseId > 0 && $newExerciseId === $exerciseId) {
             throw new RuntimeException('Vybraný cvik je stejný jako původní');
         }
 
@@ -117,13 +120,13 @@ try {
         }
 
         $pdo->prepare(
-            'DELETE FROM session_series WHERE session_id = ? AND exercise_id = ?'
-        )->execute([$sessionId, $exerciseId]);
+            'DELETE FROM session_series WHERE session_id = ? AND training_session_exercise_id = ?'
+        )->execute([$sessionId, $sessionExerciseId]);
 
         $stmtReplace = $pdo->prepare(
             'UPDATE training_session_exercises
              SET exercise_id = ?, exercise_name = ?, sport_type = ?, is_timed = ?
-             WHERE session_id = ? AND exercise_id = ?'
+             WHERE session_id = ? AND id = ?'
         );
         $stmtReplace->execute([
             $newExerciseId,
@@ -131,22 +134,22 @@ try {
             $newExercise['sport_type'] ?? 'standard',
             (int)($newExercise['is_timed'] ?? 0),
             $sessionId,
-            $exerciseId,
+            $sessionExerciseId,
         ]);
     } else {
         $pdo->prepare(
-            'DELETE FROM session_series WHERE session_id = ? AND exercise_id = ?'
-        )->execute([$sessionId, $exerciseId]);
+            'DELETE FROM session_series WHERE session_id = ? AND training_session_exercise_id = ?'
+        )->execute([$sessionId, $sessionExerciseId]);
 
         $pdo->prepare(
-            'DELETE FROM training_session_exercises WHERE session_id = ? AND exercise_id = ?'
-        )->execute([$sessionId, $exerciseId]);
+            'DELETE FROM training_session_exercises WHERE session_id = ? AND id = ?'
+        )->execute([$sessionId, $sessionExerciseId]);
 
         $stmtOrder = $pdo->prepare(
-            'SELECT exercise_id
+            'SELECT id
              FROM training_session_exercises
              WHERE session_id = ?
-             ORDER BY exercise_order ASC, exercise_id ASC'
+             ORDER BY exercise_order ASC, id ASC'
         );
         $stmtOrder->execute([$sessionId]);
         $rows = $stmtOrder->fetchAll();
@@ -154,10 +157,10 @@ try {
         $stmtReorder = $pdo->prepare(
             'UPDATE training_session_exercises
              SET exercise_order = ?
-             WHERE session_id = ? AND exercise_id = ?'
+             WHERE session_id = ? AND id = ?'
         );
         foreach ($rows as $row) {
-            $stmtReorder->execute([$newOrder, $sessionId, (int)$row['exercise_id']]);
+            $stmtReorder->execute([$newOrder, $sessionId, (int)$row['id']]);
             $newOrder++;
         }
     }

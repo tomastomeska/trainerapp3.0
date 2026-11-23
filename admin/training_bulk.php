@@ -75,10 +75,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ws.name AS workout_set_name,
                     wse.exercise_id,
                     wse.exercise_order,
-                    e.name AS exercise_name
+                    COALESCE(wse.exercise_name_snapshot, e.name) AS exercise_name
              FROM workout_sets ws
              JOIN workout_set_exercises wse ON wse.workout_set_id = ws.id
-             JOIN exercises e ON e.id = wse.exercise_id
+             LEFT JOIN exercises e ON e.id = wse.exercise_id
              WHERE ws.coach_id = ?
              ORDER BY ws.name, wse.exercise_order'
         );
@@ -109,6 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'sada_id',
             'sada_nazev',
             'cvik_id',
+            'cvik_poradi',
             'cvik_nazev',
             'serie',
             'vaha',
@@ -129,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $r['workout_set_id'],
                         $r['workout_set_name'],
                         $r['exercise_id'],
+                        $r['exercise_order'],
                         $r['exercise_name'],
                         $series,
                         '',
@@ -179,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $validMapStmt = $pdo->prepare(
-                'SELECT ws.id AS workout_set_id, wse.exercise_id
+                'SELECT ws.id AS workout_set_id, wse.exercise_id, wse.exercise_order
                  FROM workout_sets ws
                  JOIN workout_set_exercises wse ON wse.workout_set_id = ws.id
                  WHERE ws.coach_id = ?'
@@ -188,10 +190,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $validMapRows = $validMapStmt->fetchAll(PDO::FETCH_ASSOC);
 
             $validExercisesBySet = [];
+            $validExerciseOrdersBySet = [];
             foreach ($validMapRows as $vr) {
                 $sid = (int)$vr['workout_set_id'];
                 $eid = (int)$vr['exercise_id'];
-                $validExercisesBySet[$sid][$eid] = true;
+                $order = (int)$vr['exercise_order'];
+                if ($eid > 0) {
+                    $validExercisesBySet[$sid][$eid] = $order;
+                }
+                $validExerciseOrdersBySet[$sid][$order] = $eid;
             }
 
             $handle = fopen($_FILES['csv']['tmp_name'], 'r');
@@ -218,6 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'athlete_id' => ['sportovec_id', 'athlete_id'],
                         'set_id' => ['sada_id', 'workout_set_id'],
                         'exercise_id' => ['cvik_id', 'exercise_id'],
+                        'exercise_order' => ['cvik_poradi', 'exercise_order'],
                         'series_order' => ['serie', 'series_order'],
                         'weight' => ['vaha', 'weight'],
                         'reps' => ['opakovani', 'reps'],
@@ -243,7 +251,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $requiredLabels = [
                         'date' => 'datum_treninku',
                         'set_id' => 'sada_id',
-                        'exercise_id' => 'cvik_id',
                         'series_order' => 'serie',
                         'weight' => 'vaha',
                         'reps' => 'opakovani',
@@ -253,6 +260,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ($idx[$k] === null) {
                             $errors[] = 'CSV neobsahuje povinný sloupec: ' . $label;
                         }
+                    }
+                    if ($idx['exercise_id'] === null && $idx['exercise_order'] === null) {
+                        $errors[] = 'CSV neobsahuje sloupec cvik_id ani cvik_poradi.';
                     }
 
                     if ($idx['athlete_id'] === null && $athleteId <= 0) {
@@ -280,12 +290,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ? trim((string)($row[$idx['athlete_id']] ?? ''))
                             : '';
                         $rawSet  = trim((string)($row[$idx['set_id']] ?? ''));
-                        $rawEx   = trim((string)($row[$idx['exercise_id']] ?? ''));
+                        $rawEx   = $idx['exercise_id'] !== null
+                            ? trim((string)($row[$idx['exercise_id']] ?? ''))
+                            : '';
 
                         $date = parseCsvDate($rawDate);
                         $rowAthleteId = $idx['athlete_id'] !== null ? (int)$rawAthlete : $athleteId;
                         $setId = (int)$rawSet;
-                        $exerciseId = (int)$rawEx;
+                        $exerciseId = $rawEx !== '' ? (int)$rawEx : null;
+                        $exerciseOrder = $idx['exercise_order'] !== null
+                            ? (int)($row[$idx['exercise_order']] ?? 0)
+                            : 0;
                         $seriesOrder = (int)($row[$idx['series_order']] ?? 0);
                         $weight = (float)str_replace(',', '.', (string)($row[$idx['weight']] ?? '0'));
                         $reps = (int)($row[$idx['reps']] ?? 0);
@@ -303,10 +318,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ($rowAthleteId <= 0 || empty($validAthletes[$rowAthleteId])) {
                             $errors[] = 'Řádek ' . $lineNo . ': neplatný sportovec pro vybraného trenéra.';
                         }
-                        if ($setId <= 0 || empty($validExercisesBySet[$setId])) {
+                        if ($setId <= 0 || empty($validExerciseOrdersBySet[$setId])) {
                             $errors[] = 'Řádek ' . $lineNo . ': neplatná sada pro vybraného trenéra.';
                         }
-                        if ($exerciseId <= 0 || empty($validExercisesBySet[$setId][$exerciseId])) {
+                        $validById = $exerciseId !== null
+                            && !empty($validExercisesBySet[$setId])
+                            && array_key_exists($exerciseId, $validExercisesBySet[$setId]);
+                        $validByOrder = $exerciseOrder > 0
+                            && array_key_exists($exerciseOrder, $validExerciseOrdersBySet[$setId] ?? []);
+                        $validExerciseSelection = $exerciseOrder > 0
+                            ? $validByOrder && ($exerciseId === null || (int)$validExerciseOrdersBySet[$setId][$exerciseOrder] === $exerciseId)
+                            : $validById;
+                        if (!$validExerciseSelection) {
                             $errors[] = 'Řádek ' . $lineNo . ': cvik nepatří do uvedené sady.';
                         }
                         if ($seriesOrder <= 0) {
@@ -326,6 +349,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'athlete_id' => $rowAthleteId,
                             'set_id' => $setId,
                             'exercise_id' => $exerciseId,
+                            'exercise_order' => $exerciseOrder,
                             'series_order' => $seriesOrder,
                             'weight' => $weight,
                             'reps' => $reps,
@@ -351,20 +375,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'INSERT INTO training_sessions (athlete_id, workout_set_id, location, notes, started_at, completed_at)
                      VALUES (?, ?, ?, ?, ?, ?)'
                 );
-                $snapshotStmt = $pdo->prepare(
-                    'INSERT INTO training_session_exercises (session_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed)
-                     SELECT ?, wse.exercise_id, wse.exercise_order, e.name, e.sport_type, e.is_timed
-                     FROM workout_set_exercises wse
-                     JOIN exercises e ON e.id = wse.exercise_id
-                     WHERE wse.workout_set_id = ?
-                     ORDER BY wse.exercise_order ASC'
-                );
                 $seriesStmt = $pdo->prepare(
-                    'INSERT INTO session_series (session_id, exercise_id, series_order, weight, reps, assistance_reps)
-                     VALUES (?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO session_series (session_id, exercise_id, training_session_exercise_id, series_order, weight, reps, assistance_reps)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
 
                 $sessionIdsByKey = [];
+                $exerciseSnapshotIdsBySession = [];
                 $createdSessions = 0;
                 $createdSeries = 0;
 
@@ -388,13 +405,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $startedAt,
                         ]);
                         $sessionIdsByKey[$sessionKey] = (int)$pdo->lastInsertId();
-                        $snapshotStmt->execute([$sessionIdsByKey[$sessionKey], $r['set_id']]);
+                        snapshotWorkoutSetExercises($pdo, $sessionIdsByKey[$sessionKey], (int)$r['set_id']);
+                        $snapshotStmt = $pdo->prepare(
+                            'SELECT id, exercise_id, exercise_order FROM training_session_exercises
+                             WHERE session_id = ?'
+                        );
+                        $snapshotStmt->execute([$sessionIdsByKey[$sessionKey]]);
+                        foreach ($snapshotStmt->fetchAll(PDO::FETCH_ASSOC) as $snapshotRow) {
+                            $exerciseSnapshotIdsBySession[$sessionKey]['order'][(int)$snapshotRow['exercise_order']] = (int)$snapshotRow['id'];
+                            if ($snapshotRow['exercise_id'] !== null) {
+                                $exerciseSnapshotIdsBySession[$sessionKey]['exercise'][(int)$snapshotRow['exercise_id']] = (int)$snapshotRow['id'];
+                            }
+                        }
                         $createdSessions++;
                     }
 
+                    $snapshotExerciseId = $r['exercise_order'] > 0
+                        ? ($exerciseSnapshotIdsBySession[$sessionKey]['order'][$r['exercise_order']] ?? 0)
+                        : ($exerciseSnapshotIdsBySession[$sessionKey]['exercise'][(int)$r['exercise_id']] ?? 0);
+                    if ($snapshotExerciseId <= 0) {
+                        throw new RuntimeException('Cvik importované série nebyl ve snapshotu tréninku nalezen.');
+                    }
                     $seriesStmt->execute([
                         $sessionIdsByKey[$sessionKey],
                         $r['exercise_id'],
+                        $snapshotExerciseId,
                         $r['series_order'],
                         $r['weight'],
                         $r['reps'],

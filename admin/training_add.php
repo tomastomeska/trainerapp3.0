@@ -55,35 +55,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
         $sessionId = (int)$pdo->lastInsertId();
 
-        $snapshotStmt = $pdo->prepare(
-              'INSERT INTO training_session_exercises (session_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed)
-               SELECT ?, wse.exercise_id, wse.exercise_order, e.name, e.sport_type, e.is_timed
-             FROM workout_set_exercises wse
-             JOIN exercises e ON e.id = wse.exercise_id
-             WHERE wse.workout_set_id = ?
-             ORDER BY wse.exercise_order ASC'
-        );
-        $snapshotStmt->execute([$sessionId, $workoutSetId]);
+        snapshotWorkoutSetExercises($pdo, $sessionId, $workoutSetId);
 
         // Vložíme série
-        $exerciseIds = $_POST['exercise_id'] ?? [];
+        $exerciseOrders = array_map('intval', (array)($_POST['exercise_order'] ?? []));
+        $sessionExerciseStmt = $pdo->prepare(
+            'SELECT id, exercise_id, exercise_order FROM training_session_exercises WHERE session_id = ?'
+        );
+        $sessionExerciseStmt->execute([$sessionId]);
+        $sessionExercisesByOrder = [];
+        foreach ($sessionExerciseStmt->fetchAll(PDO::FETCH_ASSOC) as $sessionExercise) {
+            $sessionExercisesByOrder[(int)$sessionExercise['exercise_order']] = $sessionExercise;
+        }
         $insSerie    = $pdo->prepare(
-            'INSERT INTO session_series (session_id, exercise_id, series_order, weight, reps, assistance_reps)
-             VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO session_series (session_id, exercise_id, training_session_exercise_id, series_order, weight, reps, assistance_reps)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
 
-        foreach ($exerciseIds as $exId) {
-            $exId       = (int)$exId;
-            $weights    = $_POST['weight'][$exId]   ?? [];
-            $repsArr    = $_POST['reps'][$exId]     ?? [];
-            $assistArr  = $_POST['assist'][$exId]   ?? [];
+        foreach ($exerciseOrders as $exerciseOrder) {
+            $sessionExercise = $sessionExercisesByOrder[$exerciseOrder] ?? null;
+            if (!$sessionExercise) {
+                continue;
+            }
+            $weights    = $_POST['weight'][$exerciseOrder]   ?? [];
+            $repsArr    = $_POST['reps'][$exerciseOrder]     ?? [];
+            $assistArr  = $_POST['assist'][$exerciseOrder]   ?? [];
 
             foreach ($weights as $i => $w) {
                 $w    = (float)str_replace(',', '.', $w);
                 $r    = (int)($repsArr[$i]   ?? 0);
                 $a    = (int)($assistArr[$i] ?? 0);
                 if ($w == 0 && $r == 0) continue; // přeskočíme prázdné řádky
-                $insSerie->execute([$sessionId, $exId, $i + 1, $w, $r, $a]);
+                $insSerie->execute([$sessionId, $sessionExercise['exercise_id'], (int)$sessionExercise['id'], $i + 1, $w, $r, $a]);
             }
         }
 
@@ -299,11 +302,11 @@ document.getElementById('setSelect').addEventListener('change', async function (
             <div class="card-header bg-dark text-white d-flex align-items-center">
                 <span class="badge bg-warning text-dark me-2">${ex.exercise_order}</span>
                 <span class="fw-bold">${escHtml(ex.exercise_name)}</span>
-                <input type="hidden" name="exercise_id[]" value="${ex.exercise_id}">
+                <input type="hidden" name="exercise_order[]" value="${ex.exercise_order}">
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-bordered mb-0 align-middle text-center" id="tbl-${ex.exercise_id}">
+                    <table class="table table-bordered mb-0 align-middle text-center" id="tbl-${ex.exercise_order}">
                         <thead class="table-light">
                             <tr>
                                 <th style="width:50px">#</th>
@@ -313,13 +316,13 @@ document.getElementById('setSelect').addEventListener('change', async function (
                                 <th style="width:50px"></th>
                             </tr>
                         </thead>
-                        <tbody id="tbody-${ex.exercise_id}">
+                        <tbody id="tbody-${ex.exercise_order}">
                         </tbody>
                     </table>
                 </div>
                 <div class="p-2">
                     <button type="button" class="btn btn-sm btn-outline-warning"
-                            onclick="addRow(${ex.exercise_id})">
+                            onclick="addRow(${ex.exercise_order})">
                         <i class="fas fa-plus me-1"></i>Přidat sérii
                     </button>
                 </div>
@@ -332,7 +335,7 @@ document.getElementById('setSelect').addEventListener('change', async function (
     show(submitRow);
 
     // Přidáme 1 výchozí sérii ke každému cviku
-    exercises.forEach(ex => addRow(ex.exercise_id));
+    exercises.forEach(ex => addRow(ex.exercise_order));
 });
 
 // ── Přidání řádku série ───────────────────────────────────────────────────────

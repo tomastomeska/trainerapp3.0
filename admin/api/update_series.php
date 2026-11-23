@@ -36,11 +36,11 @@ $durationSeconds = (int)($input['duration_seconds'] ?? 0);
 $pdo = getDB();
 
 $stmt = $pdo->prepare(
-    'SELECT ss.id, e.is_timed
+    'SELECT ss.id, tse.is_timed
      FROM session_series ss
      JOIN training_sessions ts ON ts.id = ss.session_id
      JOIN athletes a ON a.id = ts.athlete_id
-     JOIN exercises e ON e.id = ss.exercise_id
+     LEFT JOIN training_session_exercises tse ON tse.id = ss.training_session_exercise_id
      WHERE ss.id = ? AND a.coach_id = ?
        AND ts.completed_at IS NULL
        AND ts.deleted_by_coach_at IS NULL'

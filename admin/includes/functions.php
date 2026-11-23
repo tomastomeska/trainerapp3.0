@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../includes/workout_set_snapshots.php';
 // ============================================================
 // Pomocné funkce
 // ============================================================
@@ -122,13 +123,27 @@ function getSeriesForExercise(int $sessionId, int $exerciseId): array {
     return $stmt->fetchAll();
 }
 
+function getSeriesForSessionExercise(int $sessionId, int $sessionExerciseId): array {
+    if ($sessionExerciseId <= 0) {
+        return [];
+    }
+    $pdo = getDB();
+    $stmt = $pdo->prepare(
+        'SELECT * FROM session_series
+         WHERE session_id = ? AND training_session_exercise_id = ?
+         ORDER BY series_order ASC'
+    );
+    $stmt->execute([$sessionId, $sessionExerciseId]);
+    return $stmt->fetchAll();
+}
+
 // Vrátí celý obsah sady (cviky seřazené)
 function getWorkoutSetExercises(int $setId): array {
     $pdo  = getDB();
     $stmt = $pdo->prepare(
-        'SELECT wse.*, e.name AS exercise_name, e.sport_type, e.is_timed
+        'SELECT wse.*, COALESCE(NULLIF(wse.exercise_name_snapshot, \'\'), e.name) AS exercise_name, e.sport_type, e.is_timed
          FROM workout_set_exercises wse
-         JOIN exercises e ON wse.exercise_id = e.id
+         LEFT JOIN exercises e ON wse.exercise_id = e.id
          WHERE wse.workout_set_id = ?
          ORDER BY wse.exercise_order ASC'
     );
@@ -148,7 +163,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
     $pdo = getDB();
 
     $snapshot = $pdo->prepare(
-        'SELECT tse.exercise_id, tse.exercise_order, tse.exercise_name, tse.sport_type, tse.is_timed
+        'SELECT tse.id AS session_exercise_id, tse.exercise_id, tse.exercise_order, tse.exercise_name, tse.sport_type, tse.is_timed
          FROM training_session_exercises tse
          WHERE tse.session_id = ?
          ORDER BY tse.exercise_order ASC'
@@ -156,7 +171,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
     $snapshot->execute([$sessionId]);
     $snapshotRows = $snapshot->fetchAll();
     if (!empty($snapshotRows)) {
-        $ids = array_values(array_unique(array_map(fn($row) => (int)$row['exercise_id'], $snapshotRows)));
+        $ids = array_values(array_unique(array_filter(array_map(fn($row) => (int)$row['exercise_id'], $snapshotRows))));
         $metaById = [];
         if (!empty($ids)) {
             $inClause = implode(',', array_fill(0, count($ids), '?'));
@@ -191,7 +206,9 @@ function getSessionExercises(int $sessionId, int $setId): array {
     foreach ($setExercises as $row) {
         $eid = (int)$row['exercise_id'];
         $ord = (int)$row['exercise_order'];
-        $result[$eid] = [
+        $key = $eid > 0 ? 'exercise:' . $eid : 'set:' . (int)$row['id'];
+        $result[$key] = [
+            'session_exercise_id' => 0,
             'exercise_id'    => $eid,
             'exercise_order' => $ord,
             'exercise_name'  => $row['exercise_name'],
@@ -217,6 +234,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
         if (!isset($result[$eid])) {
             $maxOrder++;
             $result[$eid] = [
+                'session_exercise_id' => 0,
                 'exercise_id'    => $eid,
                 'exercise_order' => $maxOrder,
                 'exercise_name'  => $row['exercise_name'],

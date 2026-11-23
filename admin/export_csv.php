@@ -56,7 +56,9 @@ foreach ($exercises as $ex) {
     fputcsv($out, ['Cvik ' . $ex['exercise_order'] . ': ' . $ex['exercise_name']], ';');
     fputcsv($out, ['#', 'Váha (kg)', 'Opakování', 'Dopomoc', 'Objem (kg×rep)'], ';');
 
-    $series = getSeriesForExercise($sessionId, $ex['exercise_id']);
+    $series = !empty($ex['session_exercise_id'])
+        ? getSeriesForSessionExercise($sessionId, (int)$ex['session_exercise_id'])
+        : getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
     foreach ($series as $s) {
         fputcsv($out, [
             $s['series_order'],

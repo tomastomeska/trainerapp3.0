@@ -404,7 +404,16 @@ function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int
         $stmt = $pdo->prepare('INSERT INTO online_trainings (trainer_id, athlete_id, training_set_id, sequence_number, title, coach_note) VALUES (?, ?, ?, ?, ?, ?)');
         $stmt->execute([$coachId, $athleteId, $setId, $sequence, $title !== '' ? $title : (string)$set['name'], $note !== '' ? $note : null]);
         $trainingId = (int)$pdo->lastInsertId();
-        $exerciseStmt = $pdo->prepare('SELECT wse.exercise_id, wse.exercise_order, e.name, e.sport_type, e.is_timed FROM workout_set_exercises wse JOIN exercises e ON e.id = wse.exercise_id WHERE wse.workout_set_id = ? ORDER BY wse.exercise_order');
+        $exerciseStmt = $pdo->prepare(
+            'SELECT wse.exercise_id, wse.exercise_order,
+                    COALESCE(NULLIF(wse.exercise_name_snapshot, \'\'), e.name) AS name,
+                    COALESCE(e.sport_type, \'standard\') AS sport_type,
+                    COALESCE(e.is_timed, 0) AS is_timed
+             FROM workout_set_exercises wse
+             LEFT JOIN exercises e ON e.id = wse.exercise_id
+             WHERE wse.workout_set_id = ?
+             ORDER BY wse.exercise_order'
+        );
         $exerciseStmt->execute([$setId]);
         $insertExercise = $pdo->prepare('INSERT INTO online_training_exercises (online_training_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed) VALUES (?, ?, ?, ?, ?, ?)');
         foreach ($exerciseStmt->fetchAll() as $exercise) {
@@ -416,9 +425,15 @@ function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int
         }
         $copyAttachments = $pdo->prepare('SELECT * FROM workout_set_attachments WHERE workout_set_id = ?');
         $copyAttachments->execute([$setId]);
-        $insertAttachment = $pdo->prepare('INSERT INTO online_training_attachments (online_training_id, online_training_exercise_id, attachment_type, file_path, original_name, external_url, uploaded_by) VALUES (?, (SELECT id FROM online_training_exercises WHERE online_training_id = ? AND exercise_id <=> ? LIMIT 1), ?, ?, ?, ?, \'trainer\')');
+        $findOnlineExercise = $pdo->prepare('SELECT id FROM online_training_exercises WHERE online_training_id = ? AND exercise_id = ? LIMIT 1');
+        $insertAttachment = $pdo->prepare('INSERT INTO online_training_attachments (online_training_id, online_training_exercise_id, attachment_type, file_path, original_name, external_url, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, \'trainer\')');
         foreach ($copyAttachments->fetchAll() as $attachment) {
-            $insertAttachment->execute([$trainingId, $trainingId, $attachment['exercise_id'], $attachment['attachment_type'], $attachment['file_path'], $attachment['original_name'], $attachment['external_url']]);
+            $onlineExerciseId = null;
+            if ($attachment['exercise_id'] !== null) {
+                $findOnlineExercise->execute([$trainingId, $attachment['exercise_id']]);
+                $onlineExerciseId = $findOnlineExercise->fetchColumn() ?: null;
+            }
+            $insertAttachment->execute([$trainingId, $onlineExerciseId, $attachment['attachment_type'], $attachment['file_path'], $attachment['original_name'], $attachment['external_url']]);
         }
         $insertFile = $pdo->prepare("INSERT INTO online_training_attachments (online_training_id, attachment_type, file_path, original_name, uploaded_by) VALUES (?, ?, ?, ?, 'trainer')");
         foreach ($files as $file) {
@@ -473,7 +488,7 @@ function onlineTrainingCopy(PDO $pdo, int $coachId, int $athleteId, int $sourceT
         foreach ($sourceExercisesStmt->fetchAll() as $exercise) {
             $insertExercise->execute([
                 $newTrainingId,
-                (int)$exercise['exercise_id'],
+                $exercise['exercise_id'],
                 (int)$exercise['exercise_order'],
                 (string)$exercise['exercise_name'],
                 (string)$exercise['sport_type'],

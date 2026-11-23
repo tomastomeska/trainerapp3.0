@@ -28,33 +28,43 @@ function mobileSaveCoachWorkoutSet(PDO $pdo, int $coachId, string $name, array $
     if ($name === '') {
         return ['ok' => false, 'error' => 'Zadejte název sady.'];
     }
-    if ($exerciseIds === []) {
-        return ['ok' => false, 'error' => 'Přidejte alespoň jeden cvik.'];
-    }
-    if (count($exerciseIds) !== count(array_unique($exerciseIds))) {
-        return ['ok' => false, 'error' => 'Stejný cvik může být v sadě jen jednou.'];
-    }
-    $inClause = implode(',', array_fill(0, count($exerciseIds), '?'));
-    try {
-        $check = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND (coach_id = ? OR is_global = 1)");
-        $check->execute([...$exerciseIds, $coachId]);
-    } catch (Throwable $e) {
-        $check = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND coach_id = ?");
-        $check->execute([...$exerciseIds, $coachId]);
-    }
-    if ((int)$check->fetchColumn() !== count($exerciseIds)) {
-        return ['ok' => false, 'error' => 'Neplatné cviky.'];
-    }
-    $runCheck = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND sport_type IN ('run_outdoor', 'run_treadmill')");
-    $runCheck->execute($exerciseIds);
-    if ((int)$runCheck->fetchColumn() > 0 && count($exerciseIds) !== 1) {
-        return ['ok' => false, 'error' => 'Běh (venku i na páse) může být v sadě pouze jako samostatný cvik.'];
-    }
+    $namedItems = [];
     if ($setId > 0) {
         $owned = $pdo->prepare('SELECT id FROM workout_sets WHERE id = ? AND coach_id = ?');
         $owned->execute([$setId, $coachId]);
         if (!$owned->fetch()) {
             return ['ok' => false, 'error' => 'Sada nenalezena.'];
+        }
+        $named = $pdo->prepare(
+            'SELECT exercise_name_snapshot FROM workout_set_exercises
+             WHERE workout_set_id = ? AND exercise_id IS NULL
+             ORDER BY exercise_order, id'
+        );
+        $named->execute([$setId]);
+        $namedItems = $named->fetchAll(PDO::FETCH_COLUMN);
+    }
+    if ($exerciseIds === [] && $namedItems === []) {
+        return ['ok' => false, 'error' => 'Přidejte alespoň jeden cvik.'];
+    }
+    if (count($exerciseIds) !== count(array_unique($exerciseIds))) {
+        return ['ok' => false, 'error' => 'Stejný cvik může být v sadě jen jednou.'];
+    }
+    if ($exerciseIds) {
+        $inClause = implode(',', array_fill(0, count($exerciseIds), '?'));
+        try {
+            $check = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND (coach_id = ? OR is_global = 1)");
+            $check->execute([...$exerciseIds, $coachId]);
+        } catch (Throwable $e) {
+            $check = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND coach_id = ?");
+            $check->execute([...$exerciseIds, $coachId]);
+        }
+        if ((int)$check->fetchColumn() !== count($exerciseIds)) {
+            return ['ok' => false, 'error' => 'Neplatné cviky.'];
+        }
+        $runCheck = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND sport_type IN ('run_outdoor', 'run_treadmill')");
+        $runCheck->execute($exerciseIds);
+        if ((int)$runCheck->fetchColumn() > 0 && (count($exerciseIds) + count($namedItems)) !== 1) {
+            return ['ok' => false, 'error' => 'Běh (venku i na páse) může být v sadě pouze jako samostatný cvik.'];
         }
     }
 
@@ -67,9 +77,12 @@ function mobileSaveCoachWorkoutSet(PDO $pdo, int $coachId, string $name, array $
             $pdo->prepare('INSERT INTO workout_sets (coach_id, name) VALUES (?, ?)')->execute([$coachId, $name]);
             $setId = (int)$pdo->lastInsertId();
         }
-        $insert = $pdo->prepare('INSERT INTO workout_set_exercises (workout_set_id, exercise_id, exercise_order) VALUES (?, ?, ?)');
+        $insert = $pdo->prepare('INSERT INTO workout_set_exercises (workout_set_id, exercise_id, exercise_name_snapshot, exercise_order) VALUES (?, ?, ?, ?)');
         foreach (array_values($exerciseIds) as $order => $exerciseId) {
-            $insert->execute([$setId, $exerciseId, $order + 1]);
+            $insert->execute([$setId, $exerciseId, null, $order + 1]);
+        }
+        foreach (array_values($namedItems) as $index => $exerciseName) {
+            $insert->execute([$setId, null, $exerciseName, count($exerciseIds) + $index + 1]);
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -133,9 +146,11 @@ if ($action === 'mine' || (string)($_GET['scope'] ?? '') === 'own') {
     if ($sets !== []) {
         $placeholders = implode(',', array_fill(0, count($sets), '?'));
         $exerciseStmt = $pdo->prepare(
-            "SELECT wse.workout_set_id, e.id, e.name, e.sport_type
+            "SELECT wse.workout_set_id, wse.exercise_id, wse.exercise_name_snapshot,
+                    COALESCE(wse.exercise_name_snapshot, e.name) AS name,
+                    COALESCE(e.sport_type, 'standard') AS sport_type
              FROM workout_set_exercises wse
-             JOIN exercises e ON e.id = wse.exercise_id
+             LEFT JOIN exercises e ON e.id = wse.exercise_id
              WHERE wse.workout_set_id IN ($placeholders)
              ORDER BY wse.exercise_order ASC, wse.id ASC"
         );
@@ -143,9 +158,10 @@ if ($action === 'mine' || (string)($_GET['scope'] ?? '') === 'own') {
         foreach ($exerciseStmt->fetchAll() as $exercise) {
             $setId = (int)$exercise['workout_set_id'];
             $sets[$setId]['exercises'][] = [
-                'id' => (int)$exercise['id'],
+                'id' => $exercise['exercise_id'] !== null ? (int)$exercise['exercise_id'] : null,
                 'name' => (string)$exercise['name'],
                 'sport_type' => (string)($exercise['sport_type'] ?? 'standard'),
+                'is_database_name' => $exercise['exercise_id'] === null,
             ];
         }
     }

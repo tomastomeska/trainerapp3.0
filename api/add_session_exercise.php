@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/workout_set_exercise_selection.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -26,6 +27,7 @@ if (!$input || !verifyCsrf((string)($input['csrf_token'] ?? ''))) {
 $coachId = getCurrentCoachId();
 $sessionId = (int)($input['session_id'] ?? 0);
 $exerciseId = (int)($input['exercise_id'] ?? 0);
+$catalogExerciseId = trim((string)($input['catalog_exercise_id'] ?? ''));
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
@@ -55,6 +57,45 @@ $stmtSession = $pdo->prepare(
 $stmtSession->execute([$sessionId, $coachId]);
 if (!$stmtSession->fetch()) {
     respondJson(['success' => false, 'error' => 'Trénink nenalezen'], 404);
+}
+
+if ($catalogExerciseId !== '') {
+    try {
+        $name = exerciseDatabaseSelectionName($pdo, $coachId, $catalogExerciseId);
+        $stmtDuplicate = $pdo->prepare(
+            'SELECT id FROM training_session_exercises
+             WHERE session_id = ? AND exercise_id IS NULL AND exercise_name = ?
+             LIMIT 1'
+        );
+        $stmtDuplicate->execute([$sessionId, $name]);
+        if ($stmtDuplicate->fetch()) {
+            respondJson(['success' => false, 'error' => 'Tento cvik už v tréninku je'], 409);
+        }
+
+        $stmtOrder = $pdo->prepare(
+            'SELECT COALESCE(MAX(exercise_order), 0) FROM training_session_exercises WHERE session_id = ?'
+        );
+        $stmtOrder->execute([$sessionId]);
+        $nextOrder = (int)$stmtOrder->fetchColumn() + 1;
+        $stmtInsert = $pdo->prepare(
+            'INSERT INTO training_session_exercises
+                (session_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed)
+             VALUES (?, NULL, ?, ?, \'standard\', 0)'
+        );
+        $stmtInsert->execute([$sessionId, $nextOrder, $name]);
+        respondJson(['success' => true, 'session_exercise_id' => (int)$pdo->lastInsertId()]);
+    } catch (InvalidArgumentException $e) {
+        respondJson(['success' => false, 'error' => $e->getMessage()], 403);
+    } catch (Throwable $e) {
+        if (function_exists('appLogDbIssue')) {
+            appLogDbIssue('api/add_session_exercise.php', $e);
+        }
+        respondJson(['success' => false, 'error' => 'Cvik se nepodařilo přidat.'], 500);
+    }
+}
+
+if ($exerciseId <= 0) {
+    respondJson(['success' => false, 'error' => 'Vyberte platný cvik'], 400);
 }
 
 $stmtExercise = $pdo->prepare(
@@ -100,4 +141,4 @@ $stmtInsert->execute([
     (int)($exercise['is_timed'] ?? 0),
 ]);
 
-respondJson(['success' => true]);
+respondJson(['success' => true, 'session_exercise_id' => (int)$pdo->lastInsertId()]);

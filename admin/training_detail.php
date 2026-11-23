@@ -33,8 +33,11 @@ $exercises = getSessionExercises($sessionId, (int)$session['workout_set_id']);
 $seriesByExercise = [];
 $totalSeries      = 0;
 foreach ($exercises as $ex) {
-    $s = getSeriesForExercise($sessionId, $ex['exercise_id']);
-    $seriesByExercise[$ex['exercise_id']] = $s;
+    $s = !empty($ex['session_exercise_id'])
+        ? getSeriesForSessionExercise($sessionId, (int)$ex['session_exercise_id'])
+        : getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
+    $exerciseKey = (int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0);
+    $seriesByExercise[$exerciseKey] = $s;
     $totalSeries += count($s);
 }
 
@@ -129,7 +132,7 @@ renderHeader('Detail tréninku');
 
 <!-- Cviky a série -->
 <?php foreach ($exercises as $ex): ?>
-<?php $series = $seriesByExercise[$ex['exercise_id']] ?? []; ?>
+<?php $series = $seriesByExercise[(int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0)] ?? []; ?>
 <div class="card border-0 shadow-sm mb-4 exercise-block" id="ex-<?= $ex['exercise_id'] ?>">
     <div class="card-header bg-dark text-white d-flex align-items-center">
         <span class="badge bg-warning text-dark me-2 fs-5"><?= $ex['exercise_order'] ?></span>

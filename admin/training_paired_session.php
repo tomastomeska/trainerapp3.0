@@ -75,9 +75,14 @@ foreach ($sessions as $s) {
     $seriesByEx  = [];
     $lastCompByEx = [];
     foreach ($exercises as $ex) {
-        $eid = (int)$ex['exercise_id'];
-        $seriesByEx[$eid]   = getSeriesForExercise($sid, $eid);
-        $lastCompByEx[$eid] = getLastCompletedSeriesForExercise((int)$s['athlete_id'], $eid, $sid);
+        $eid = (int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0);
+        $sourceExerciseId = (int)($ex['exercise_id'] ?? 0);
+        $seriesByEx[$eid] = !empty($ex['session_exercise_id'])
+            ? getSeriesForSessionExercise($sid, (int)$ex['session_exercise_id'])
+            : getSeriesForExercise($sid, $sourceExerciseId);
+        $lastCompByEx[$eid] = $sourceExerciseId > 0
+            ? getLastCompletedSeriesForExercise((int)$s['athlete_id'], $sourceExerciseId, $sid)
+            : null;
     }
     $sessionData[] = [
         'session'    => $s,
@@ -172,7 +177,8 @@ renderHeader('Párový trénink');
         </div>
         <div id="exercise-list-<?= $sid ?>" class="exercise-sort-list" data-session-id="<?= $sid ?>">
         <?php foreach ($sd['exercises'] as $ex):
-            $eid      = (int)$ex['exercise_id'];
+            $sourceExerciseId = (int)($ex['exercise_id'] ?? 0);
+            $eid      = (int)($ex['session_exercise_id'] ?? 0) ?: $sourceExerciseId;
             $key      = $sid . '-' . $eid;
             $series   = $sd['series'][$eid]  ?? [];
             $lastComp = $sd['lastComp'][$eid] ?? null;
@@ -189,7 +195,7 @@ renderHeader('Párový trénink');
                     <select id="replace-exercise-select-<?= $key ?>" class="form-select form-select-sm" style="min-width:180px">
                         <option value="">Nahradit...</option>
                         <?php foreach ($availableExercises as $availableExercise): ?>
-                        <?php if ((int)$availableExercise['id'] === $eid) { continue; } ?>
+                        <?php if ((int)$availableExercise['id'] === $sourceExerciseId) { continue; } ?>
                         <option value="<?= (int)$availableExercise['id'] ?>"><?= h($availableExercise['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -409,7 +415,7 @@ async function saveExerciseOrder(sessionId, orderedExerciseIds) {
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
                 session_id: sessionId,
-                exercise_ids: orderedExerciseIds,
+                session_exercise_ids: orderedExerciseIds,
                 csrf_token: '<?= csrfToken() ?>'
             })
         });
@@ -591,7 +597,7 @@ async function removeExerciseFromPairedSession(button, sessionId, exerciseId, ex
     const ok = await updatePairedSessionExercise(button, {
         action: 'remove',
         session_id: sessionId,
-        exercise_id: exerciseId
+        session_exercise_id: exerciseId
     });
     if (ok) {
         window.location.reload();
@@ -614,7 +620,7 @@ async function replaceExerciseInPairedSession(button, sessionId, exerciseId) {
     const ok = await updatePairedSessionExercise(button, {
         action: 'replace',
         session_id: sessionId,
-        exercise_id: exerciseId,
+        session_exercise_id: exerciseId,
         new_exercise_id: newExerciseId
     });
     if (ok) {
@@ -643,7 +649,7 @@ async function addPairedSeries(button, sessionId, exerciseId) {
             body: JSON.stringify({
                 csrf_token: '<?= csrfToken() ?>',
                 session_id:      sessionId,
-                exercise_id:     exerciseId,
+                session_exercise_id: exerciseId,
                 series_order:    rowCount + 1,
                 weight:          weight,
                 reps:            reps,

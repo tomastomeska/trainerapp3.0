@@ -4,6 +4,7 @@
 require_once __DIR__ . '/support_widget.php';
 require_once __DIR__ . '/dashboard_layout.php';
 require_once __DIR__ . '/exercise_database_access.php';
+require_once __DIR__ . '/training_plan_access.php';
 
 function renderHeader(string $title = '', bool $withCharts = false, bool $compactNav = false, ?bool $sidebarNav = null): void {
     if (!isLoggedIn() && athleteIsLoggedIn() && ($sidebarNav ?? true)) {
@@ -14,6 +15,9 @@ function renderHeader(string $title = '', bool $withCharts = false, bool $compac
     $coach   = getCurrentCoach();
     $exerciseDatabaseEnabled = $coach
         ? exerciseDatabaseAccessIsEnabled(getDB(), (int)$coach['id'])
+        : false;
+    $trainingPlansEnabled = $coach
+        ? trainingPlanAccessIsEnabled(getDB(), (int)$coach['id'])
         : false;
     $sidebarNav = $sidebarNav ?? (bool)$coach;
     if ($sidebarNav) {
@@ -295,6 +299,18 @@ if ($coach) {
                     <a class="nav-link" href="<?= BASE_URL ?>/sady.php">
                         <i class="fas fa-layer-group me-1"></i>Sady
                     </a>
+                </li>
+                <li class="nav-item">
+                    <?php if ($trainingPlansEnabled): ?>
+                    <a class="nav-link" href="<?= BASE_URL ?>/training_plans.php">
+                        <i class="fas fa-clipboard-list me-1"></i>Tréninkové plány
+                    </a>
+                    <?php else: ?>
+                    <span class="nav-link disabled d-inline-flex align-items-center" aria-disabled="true" tabindex="-1">
+                        <i class="fas fa-clipboard-list me-1"></i>Tréninkové plány
+                        <span class="badge rounded-pill bg-secondary ms-1">Připravujeme</span>
+                    </span>
+                    <?php endif; ?>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link d-inline-flex align-items-center" href="<?= BASE_URL ?>/calendar.php">

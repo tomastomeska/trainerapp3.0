@@ -63,8 +63,11 @@ $primarySportType = $sportTypes[0] ?? 'standard';
 $seriesByExercise = [];
 $totalSeries      = 0;
 foreach ($exercises as $ex) {
-    $s = getSeriesForExercise($sessionId, $ex['exercise_id']);
-    $seriesByExercise[$ex['exercise_id']] = $s;
+    $s = !empty($ex['session_exercise_id'])
+        ? getSeriesForSessionExercise($sessionId, (int)$ex['session_exercise_id'])
+        : getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
+    $exerciseKey = (int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0);
+    $seriesByExercise[$exerciseKey] = $s;
     $totalSeries += count($s);
 }
 
@@ -495,7 +498,7 @@ renderHeader('Detail tréninku');
 <?php endif; ?>
 
 <?php foreach ($standardExercises as $ex): ?>
-<?php $series = $seriesByExercise[$ex['exercise_id']] ?? []; ?>
+<?php $series = $seriesByExercise[(int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0)] ?? []; ?>
 <?php
 $exerciseMode = ((int)($ex['is_timed'] ?? 0) === 1)
     ? 'timed'

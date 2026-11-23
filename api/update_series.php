@@ -37,7 +37,7 @@ $stmt = $pdo->prepare(
      JOIN training_sessions ts ON ts.id = ss.session_id
      JOIN athletes a ON a.id = ts.athlete_id
          LEFT JOIN training_session_exercises tse
-             ON tse.session_id = ss.session_id AND tse.exercise_id = ss.exercise_id
+         ON tse.id = ss.training_session_exercise_id
      WHERE ss.id = ? AND a.coach_id = ?
        AND ts.deleted_by_coach_at IS NULL'
 );

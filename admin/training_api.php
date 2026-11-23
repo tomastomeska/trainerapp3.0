@@ -43,9 +43,10 @@ switch ($action) {
         $setId = (int)($_GET['set_id'] ?? 0);
         if (!$setId) { echo '[]'; exit; }
         $stmt = $pdo->prepare(
-            'SELECT wse.exercise_id, wse.exercise_order, e.name AS exercise_name
+            'SELECT wse.exercise_id, wse.exercise_name_snapshot, wse.exercise_order,
+                    COALESCE(wse.exercise_name_snapshot, e.name) AS exercise_name
              FROM workout_set_exercises wse
-             JOIN exercises e ON wse.exercise_id = e.id
+             LEFT JOIN exercises e ON wse.exercise_id = e.id
              WHERE wse.workout_set_id = ?
              ORDER BY wse.exercise_order'
         );

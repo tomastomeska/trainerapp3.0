@@ -25,7 +25,7 @@ if (!$input || !verifyCsrf((string)($input['csrf_token'] ?? ''))) {
 
 $coachId = getCurrentCoachId();
 $sessionId = (int)($input['session_id'] ?? 0);
-$exerciseIds = $input['exercise_ids'] ?? [];
+$exerciseIds = $input['session_exercise_ids'] ?? $input['exercise_ids'] ?? [];
 
 if ($sessionId <= 0 || !is_array($exerciseIds) || empty($exerciseIds)) {
     respondJson(['success' => false, 'error' => 'Neplatná data pro řazení'], 400);
@@ -74,13 +74,29 @@ try {
     }
 
     $stmtCurrent = $pdo->prepare(
-        'SELECT exercise_id
+        'SELECT id
          FROM training_session_exercises
          WHERE session_id = ?
          ORDER BY exercise_order ASC'
     );
     $stmtCurrent->execute([$sessionId]);
-    $currentIds = array_map(static fn($row) => (int)$row['exercise_id'], $stmtCurrent->fetchAll());
+    $currentIds = array_map(static fn($row) => (int)$row['id'], $stmtCurrent->fetchAll());
+
+    if (!array_key_exists('session_exercise_ids', $input)) {
+        $sourceToSnapshot = [];
+        $stmtMap = $pdo->prepare(
+            'SELECT id, exercise_id FROM training_session_exercises
+             WHERE session_id = ? AND exercise_id IS NOT NULL'
+        );
+        $stmtMap->execute([$sessionId]);
+        foreach ($stmtMap->fetchAll() as $row) {
+            $sourceToSnapshot[(int)$row['exercise_id']] = (int)$row['id'];
+        }
+        $exerciseIds = array_map(
+            static fn(int $id): int => $sourceToSnapshot[$id] ?? 0,
+            $exerciseIds
+        );
+    }
 
     if (count($currentIds) !== count($exerciseIds)) {
         throw new RuntimeException('Počet cviků neodpovídá aktuálnímu tréninku');
@@ -97,7 +113,7 @@ try {
     $stmtUpdate = $pdo->prepare(
         'UPDATE training_session_exercises
          SET exercise_order = ?
-         WHERE session_id = ? AND exercise_id = ?'
+         WHERE session_id = ? AND id = ?'
     );
 
     foreach ($exerciseIds as $index => $exerciseId) {

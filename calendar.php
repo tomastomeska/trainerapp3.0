@@ -977,7 +977,7 @@ renderHeader('Kalendář', false, true);
             <div class="fw-bold" id="weekRangeLabel">Načítám týden…</div>
             <div class="text-muted small">Klikněte do slotu pro přidání tréninku nebo uzamčení času.</div>
         </div>
-        <div class="d-flex align-items-center gap-2 small flex-wrap">
+        <div class="d-flex align-items-center gap-2 small flex-wrap calendar-week-legend">
             <span class="badge" style="background:#22c55e;color:#fff">Trénink (1 sportovec)</span>
             <span class="badge" style="background:#0ea5e9;color:#fff">Párový trénink (2 sportovci)</span>
             <span class="badge" style="background:#f97316;color:#fff">Ke schválení</span>
@@ -3097,7 +3097,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (focusEvent) openEventModal(focusEvent);
                 pendingFocusEventId = 0;
             }
-            await loadMonthListData();
+            void loadMonthListData();
             return requestId === weekDataRequestSeq;
         } catch (error) {
             if (requestId !== weekDataRequestSeq) return false;

@@ -44,7 +44,9 @@ if ($session['location']) {
 $body .= "\n" . str_repeat("─", 40) . "\n\n";
 
 foreach ($exercises as $ex) {
-    $series = getSeriesForExercise($sessionId, $ex['exercise_id']);
+    $series = !empty($ex['session_exercise_id'])
+        ? getSeriesForSessionExercise($sessionId, (int)$ex['session_exercise_id'])
+        : getSeriesForExercise($sessionId, (int)$ex['exercise_id']);
     $body  .= "CVIK {$ex['exercise_order']}: " . strtoupper($ex['exercise_name']) . "\n";
     $body  .= sprintf("%-5s %-12s %-12s %-10s\n", "#", "Váha (kg)", "Opakování", "Dopomoc");
     foreach ($series as $s) {

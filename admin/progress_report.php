@@ -61,7 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'email
             foreach ($sessions as $sess) {
                 $exList = getSessionExercises((int)$sess['id'], (int)$sess['workout_set_id']);
                 foreach ($exList as $ex) {
-                    $series = getSeriesForExercise($sess['id'], $ex['exercise_id']);
+                    $series = !empty($ex['session_exercise_id'])
+                        ? getSeriesForSessionExercise((int)$sess['id'], (int)$ex['session_exercise_id'])
+                        : getSeriesForExercise((int)$sess['id'], (int)$ex['exercise_id']);
                     if (empty($series)) continue;
                     $eid = $ex['exercise_id'];
                     if (!isset($exerciseStats[$eid])) {
@@ -154,7 +156,9 @@ if ($athleteId > 0 && $dateFrom && $dateTo) {
         foreach ($sessions as $sess) {
             $exList = getSessionExercises((int)$sess['id'], (int)$sess['workout_set_id']);
             foreach ($exList as $ex) {
-                $series = getSeriesForExercise($sess['id'], $ex['exercise_id']);
+                $series = !empty($ex['session_exercise_id'])
+                    ? getSeriesForSessionExercise((int)$sess['id'], (int)$ex['session_exercise_id'])
+                    : getSeriesForExercise((int)$sess['id'], (int)$ex['exercise_id']);
                 if (empty($series)) continue;
                 $eid = $ex['exercise_id'];
                 if (!isset($exerciseStats[$eid])) {

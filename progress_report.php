@@ -266,11 +266,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'email
                 }
                 $exList = getSessionExercises((int)$sess['id'], (int)$sess['workout_set_id']);
                 foreach ($exList as $ex) {
-                    $series = getSeriesForExercise($sess['id'], $ex['exercise_id']);
+                    $series = !empty($ex['session_exercise_id'])
+                        ? getSeriesForSessionExercise((int)$sess['id'], (int)$ex['session_exercise_id'])
+                        : getSeriesForExercise((int)$sess['id'], (int)$ex['exercise_id']);
                     if (empty($series)) continue;
-                    $eid = $ex['exercise_id'];
-                    if (!isset($exerciseStats[$eid])) {
-                        $exerciseStats[$eid] = [
+                    $eid = (int)($ex['exercise_id'] ?? 0);
+                    $statsKey = $eid > 0 ? 'exercise:' . $eid : 'name:' . mb_strtolower(trim((string)$ex['exercise_name']));
+                    if (!isset($exerciseStats[$statsKey])) {
+                        $exerciseStats[$statsKey] = [
                             'name'         => $ex['exercise_name'],
                             'sessions'     => 0,
                             'max_weight'   => 0.0,
@@ -278,13 +281,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'email
                             'total_volume' => 0.0,
                         ];
                     }
-                    $exerciseStats[$eid]['sessions']++;
+                    $exerciseStats[$statsKey]['sessions']++;
                     foreach ($series as $s) {
-                        if ($s['weight'] > $exerciseStats[$eid]['max_weight']) {
-                            $exerciseStats[$eid]['max_weight'] = $s['weight'];
+                        if ($s['weight'] > $exerciseStats[$statsKey]['max_weight']) {
+                            $exerciseStats[$statsKey]['max_weight'] = $s['weight'];
                         }
-                        $exerciseStats[$eid]['total_reps']   += $s['reps'];
-                        $exerciseStats[$eid]['total_volume'] += $s['weight'] * $s['reps'];
+                        $exerciseStats[$statsKey]['total_reps']   += $s['reps'];
+                        $exerciseStats[$statsKey]['total_volume'] += $s['weight'] * $s['reps'];
                     }
                 }
             }
@@ -351,11 +354,14 @@ if ($athleteId > 0 && $dateFrom && $dateTo) {
             }
             $exList = getSessionExercises((int)$sess['id'], (int)$sess['workout_set_id']);
             foreach ($exList as $ex) {
-                $series = getSeriesForExercise($sess['id'], $ex['exercise_id']);
+                $series = !empty($ex['session_exercise_id'])
+                    ? getSeriesForSessionExercise((int)$sess['id'], (int)$ex['session_exercise_id'])
+                    : getSeriesForExercise((int)$sess['id'], (int)$ex['exercise_id']);
                 if (empty($series)) continue;
-                $eid = $ex['exercise_id'];
-                if (!isset($exerciseStats[$eid])) {
-                    $exerciseStats[$eid] = [
+                $eid = (int)($ex['exercise_id'] ?? 0);
+                $statsKey = $eid > 0 ? 'exercise:' . $eid : 'name:' . mb_strtolower(trim((string)$ex['exercise_name']));
+                if (!isset($exerciseStats[$statsKey])) {
+                    $exerciseStats[$statsKey] = [
                         'name'           => $ex['exercise_name'],
                         'sessions'       => 0,
                         'max_weight'     => 0.0,
@@ -367,25 +373,25 @@ if ($athleteId > 0 && $dateFrom && $dateTo) {
                         'last_date'      => null,
                     ];
                 }
-                $exerciseStats[$eid]['sessions']++;
+                $exerciseStats[$statsKey]['sessions']++;
                 $sessDate = $sess['completed_at'];
                 $sessMaxThisSess = 0.0;
                 foreach ($series as $s) {
-                    if ($s['weight'] > $exerciseStats[$eid]['max_weight']) {
-                        $exerciseStats[$eid]['max_weight'] = $s['weight'];
+                    if ($s['weight'] > $exerciseStats[$statsKey]['max_weight']) {
+                        $exerciseStats[$statsKey]['max_weight'] = $s['weight'];
                     }
                     if ($s['weight'] > $sessMaxThisSess) {
                         $sessMaxThisSess = $s['weight'];
                     }
-                    $exerciseStats[$eid]['total_reps']   += $s['reps'];
-                    $exerciseStats[$eid]['total_volume'] += $s['weight'] * $s['reps'];
+                    $exerciseStats[$statsKey]['total_reps']   += $s['reps'];
+                    $exerciseStats[$statsKey]['total_volume'] += $s['weight'] * $s['reps'];
                 }
-                if ($exerciseStats[$eid]['first_date'] === null) {
-                    $exerciseStats[$eid]['first_date'] = $sessDate;
-                    $exerciseStats[$eid]['first_max']  = $sessMaxThisSess;
+                if ($exerciseStats[$statsKey]['first_date'] === null) {
+                    $exerciseStats[$statsKey]['first_date'] = $sessDate;
+                    $exerciseStats[$statsKey]['first_max']  = $sessMaxThisSess;
                 }
-                $exerciseStats[$eid]['last_date'] = $sessDate;
-                $exerciseStats[$eid]['last_max']  = $sessMaxThisSess;
+                $exerciseStats[$statsKey]['last_date'] = $sessDate;
+                $exerciseStats[$statsKey]['last_max']  = $sessMaxThisSess;
             }
         }
 

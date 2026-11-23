@@ -76,16 +76,7 @@ $stmt = $pdo->prepare(
 $stmt->execute([$athleteId, $workoutSetId]);
 $sessionId = (int)$pdo->lastInsertId();
 
-// Ulož snapshot cviků v době startu tréninku.
-$snapshotStmt = $pdo->prepare(
-    'INSERT INTO training_session_exercises (session_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed)
-     SELECT ?, wse.exercise_id, wse.exercise_order, e.name, e.sport_type, e.is_timed
-     FROM workout_set_exercises wse
-     JOIN exercises e ON e.id = wse.exercise_id
-     WHERE wse.workout_set_id = ?
-     ORDER BY wse.exercise_order ASC'
-);
-$snapshotStmt->execute([$sessionId, $workoutSetId]);
+snapshotWorkoutSetExercises($pdo, $sessionId, $workoutSetId);
 $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

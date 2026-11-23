@@ -113,15 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 )->execute([$pair['athlete_id'], $pair['set_id'], $pairedId]);
                 $sessionId = (int)$pdo->lastInsertId();
 
-                // Snapshot cviků
-                $pdo->prepare(
-                    'INSERT INTO training_session_exercises (session_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed)
-                     SELECT ?, wse.exercise_id, wse.exercise_order, e.name, e.sport_type, e.is_timed
-                     FROM workout_set_exercises wse
-                     JOIN exercises e ON e.id = wse.exercise_id
-                     WHERE wse.workout_set_id = ?
-                     ORDER BY wse.exercise_order ASC'
-                )->execute([$sessionId, $pair['set_id']]);
+                snapshotWorkoutSetExercises($pdo, $sessionId, (int)$pair['set_id']);
             }
 
             $pdo->commit();

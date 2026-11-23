@@ -4,12 +4,15 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/health_questionnaire.php';
+require_once __DIR__ . '/includes/exercise_database_access.php';
+require_once __DIR__ . '/includes/exercise_database_picker.php';
 
 requireLogin();
 
 $coachId  = getCurrentCoachId();
 $pairedId = intParam($_GET, 'id');
 $pdo      = getDB();
+$hasExerciseDatabaseAccess = exerciseDatabaseAccessIsEnabled($pdo, $coachId);
 $trainingVenues = getTrainingVenuesForCoach((int)$coachId);
 
 // Ověření párového tréninku
@@ -86,9 +89,14 @@ foreach ($sessions as $s) {
     $seriesByEx  = [];
     $lastCompByEx = [];
     foreach ($exercises as $ex) {
-        $eid = (int)$ex['exercise_id'];
-        $seriesByEx[$eid]   = getSeriesForExercise($sid, $eid);
-        $lastCompByEx[$eid] = getLastCompletedSeriesForExercise((int)$s['athlete_id'], $eid, $sid);
+        $eid = (int)($ex['session_exercise_id'] ?? 0) ?: (int)($ex['exercise_id'] ?? 0);
+        $sourceExerciseId = (int)($ex['exercise_id'] ?? 0);
+        $seriesByEx[$eid] = !empty($ex['session_exercise_id'])
+            ? getSeriesForSessionExercise($sid, (int)$ex['session_exercise_id'])
+            : getSeriesForExercise($sid, $sourceExerciseId);
+        $lastCompByEx[$eid] = $sourceExerciseId > 0
+            ? getLastCompletedSeriesForExercise((int)$s['athlete_id'], $sourceExerciseId, $sid)
+            : null;
     }
     $sessionData[] = [
         'session'    => $s,
@@ -116,6 +124,8 @@ renderHeader('Párový trénink', false, true);
         </button>
     </div>
 </div>
+
+<?php if ($hasExerciseDatabaseAccess) { renderExerciseDatabasePicker(); } ?>
 
 <div class="text-center mb-3 training-timer-sticky">
     <div class="training-elapsed-timer" id="trainingElapsedTimer"
@@ -173,8 +183,9 @@ renderHeader('Párový trénink', false, true);
                     </a>
                 </div>
             </div>
-            <?php if (!empty($availableExercises)): ?>
+            <?php if (!empty($availableExercises) || $hasExerciseDatabaseAccess): ?>
             <div class="ms-auto d-flex gap-2 align-items-center">
+                <?php if (!empty($availableExercises)): ?>
                 <select id="add-exercise-select-<?= $sid ?>" class="form-select form-select-sm" style="min-width:220px">
                     <option value="">Přidat cvik...</option>
                     <?php foreach ($availableExercises as $availableExercise): ?>
@@ -187,6 +198,13 @@ renderHeader('Párový trénink', false, true);
                         onclick="addExerciseToPairedSession(this, <?= $sid ?>)">
                     <i class="fas fa-plus me-1"></i>Přidat
                 </button>
+                <?php endif; ?>
+                <?php if ($hasExerciseDatabaseAccess): ?>
+                <button type="button" class="btn btn-outline-warning btn-sm fw-bold"
+                        data-open-exercise-database-picker data-catalog-session-id="<?= $sid ?>">
+                    <i class="fas fa-database me-1"></i>Databáze
+                </button>
+                <?php endif; ?>
             </div>
             <?php endif; ?>
         </div>
@@ -201,7 +219,8 @@ renderHeader('Párový trénink', false, true);
         </div>
         <div id="exercise-list-<?= $sid ?>" class="exercise-sort-list" data-session-id="<?= $sid ?>">
         <?php foreach ($sd['exercises'] as $ex):
-            $eid      = (int)$ex['exercise_id'];
+            $sourceExerciseId = (int)($ex['exercise_id'] ?? 0);
+            $eid      = (int)($ex['session_exercise_id'] ?? 0) ?: $sourceExerciseId;
             $key      = $sid . '-' . $eid;
             $series   = $sd['series'][$eid]  ?? [];
             $lastComp = $sd['lastComp'][$eid] ?? null;
@@ -233,7 +252,7 @@ renderHeader('Párový trénink', false, true);
                     <select id="replace-exercise-select-<?= $key ?>" class="form-select form-select-sm">
                         <option value="">Nahradit...</option>
                         <?php foreach ($availableExercises as $availableExercise): ?>
-                        <?php if ((int)$availableExercise['id'] === $eid) { continue; } ?>
+                        <?php if ((int)$availableExercise['id'] === $sourceExerciseId) { continue; } ?>
                         <option value="<?= (int)$availableExercise['id'] ?>"><?= h($availableExercise['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -500,7 +519,7 @@ async function saveExerciseOrder(sessionId, orderedExerciseIds) {
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
                 session_id: sessionId,
-                exercise_ids: orderedExerciseIds,
+                session_exercise_ids: orderedExerciseIds,
                 csrf_token: '<?= csrfToken() ?>'
             })
         });
@@ -672,6 +691,41 @@ async function addExerciseToPairedSession(button, sessionId) {
     }
 }
 
+async function addCatalogExerciseToPairedSession(trigger, sessionId, catalogExerciseId) {
+    const originalHtml = trigger.innerHTML;
+    trigger.disabled = true;
+    trigger.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Přidávám...';
+    try {
+        const response = await fetchWithRetry(apiUrl('/api/add_session_exercise.php'), {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                session_id: sessionId,
+                catalog_exercise_id: catalogExerciseId,
+                csrf_token: '<?= csrfToken() ?>'
+            })
+        });
+        const data = await response.json();
+        if (!data.success) {
+            alert('Cvik se nepodařilo přidat: ' + (data.error || 'Neznámá chyba'));
+            return;
+        }
+        window.location.reload();
+    } catch (error) {
+        alert('Chyba při komunikaci se serverem: ' + (error?.message || 'Neznámá chyba'));
+    } finally {
+        trigger.disabled = false;
+        trigger.innerHTML = originalHtml;
+    }
+}
+
+document.addEventListener('exercise-database:selected', function(event) {
+    const trigger = event.detail.trigger;
+    if (trigger && trigger.dataset.catalogSessionId) {
+        addCatalogExerciseToPairedSession(trigger, parseInt(trigger.dataset.catalogSessionId, 10), event.detail.exercise.id);
+    }
+});
+
 async function removeExerciseFromPairedSession(button, sessionId, exerciseId, exerciseName) {
     if (!confirm('Odebrat cvik "' + (exerciseName || 'bez názvu') + '" z tohoto tréninku?\nSmažou se i jeho zadané série v tomto tréninku.')) {
         return;
@@ -680,7 +734,7 @@ async function removeExerciseFromPairedSession(button, sessionId, exerciseId, ex
     const ok = await updatePairedSessionExercise(button, {
         action: 'remove',
         session_id: sessionId,
-        exercise_id: exerciseId
+        session_exercise_id: exerciseId
     });
     if (ok) {
         window.location.reload();
@@ -703,7 +757,7 @@ async function replaceExerciseInPairedSession(button, sessionId, exerciseId) {
     const ok = await updatePairedSessionExercise(button, {
         action: 'replace',
         session_id: sessionId,
-        exercise_id: exerciseId,
+        session_exercise_id: exerciseId,
         new_exercise_id: newExerciseId
     });
     if (ok) {
@@ -757,7 +811,7 @@ async function addPairedSeries(button, sessionId, exerciseId) {
             body: JSON.stringify({
                 csrf_token: '<?= csrfToken() ?>',
                 session_id:      sessionId,
-                exercise_id:     exerciseId,
+                session_exercise_id: exerciseId,
                 series_order:    rowCount + 1,
                 weight:          weight,
                 reps:            reps,

@@ -468,7 +468,7 @@ function ensureSchemaUpgrades(PDO $pdo): void {
         CREATE TABLE IF NOT EXISTS `training_session_exercises` (
             `id`             INT AUTO_INCREMENT PRIMARY KEY,
             `session_id`     INT NOT NULL,
-            `exercise_id`    INT NOT NULL,
+            `exercise_id`    INT NULL,
             `exercise_order` INT NOT NULL,
             `exercise_name`  VARCHAR(200) NOT NULL,
             `sport_type`     ENUM('standard','golf','run_outdoor','run_treadmill') NOT NULL DEFAULT 'standard',

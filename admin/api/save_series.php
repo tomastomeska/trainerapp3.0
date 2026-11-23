@@ -28,7 +28,7 @@ if (!verifyCsrf((string)($input['csrf_token'] ?? ''))) {
 
 $coachId    = getCurrentCoachId();
 $sessionId  = (int)($input['session_id']  ?? 0);
-$exerciseId = (int)($input['exercise_id'] ?? 0);
+$sessionExerciseId = (int)($input['session_exercise_id'] ?? 0);
 $weight     = (float)($input['weight']    ?? 0);
 $equipmentWeight = (float)($input['equipment_weight'] ?? 0);
 $reps       = (int)($input['reps']        ?? 0);
@@ -51,11 +51,14 @@ if (!$stmt->fetch()) {
     exit;
 }
 
-// Ověření cviku
-$stmt2 = $pdo->prepare('SELECT id, is_timed FROM exercises WHERE id = ? AND (coach_id = ? OR is_global = 1)');
-$stmt2->execute([$exerciseId, $coachId]);
+// Ověření položky a jejího režimu ve snapshotu tréninku.
+$stmt2 = $pdo->prepare(
+    'SELECT id, exercise_id, is_timed
+     FROM training_session_exercises WHERE session_id = ? AND id = ? LIMIT 1'
+);
+$stmt2->execute([$sessionId, $sessionExerciseId]);
 $exercise = $stmt2->fetch();
-if (!$exercise) {
+if (!$exercise || $sessionExerciseId <= 0) {
     echo json_encode(['success' => false, 'error' => 'Cvik nenalezen']);
     exit;
 }
@@ -76,16 +79,16 @@ try {
     $stmtOrder = $pdo->prepare(
         'SELECT COALESCE(MAX(series_order), 0) + 1 AS next_order
          FROM session_series
-         WHERE session_id = ? AND exercise_id = ?'
+         WHERE session_id = ? AND training_session_exercise_id = ?'
     );
-    $stmtOrder->execute([$sessionId, $exerciseId]);
+    $stmtOrder->execute([$sessionId, $sessionExerciseId]);
     $nextOrder = max(1, (int)($stmtOrder->fetch()['next_order'] ?? 1));
 
     $stmt3 = $pdo->prepare(
-        'INSERT INTO session_series (session_id, exercise_id, series_order, weight, equipment_weight, reps, assistance_reps, duration_seconds)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO session_series (session_id, exercise_id, training_session_exercise_id, series_order, weight, equipment_weight, reps, assistance_reps, duration_seconds)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
-    $stmt3->execute([$sessionId, $exerciseId, $nextOrder, $weight, $equipmentWeight ?: null, $reps, $assist, $durationSeconds]);
+    $stmt3->execute([$sessionId, $exercise['exercise_id'], $sessionExerciseId, $nextOrder, $weight, $equipmentWeight ?: null, $reps, $assist, $durationSeconds]);
     $newId = (int)$pdo->lastInsertId();
 
     echo json_encode(['success' => true, 'id' => $newId]);

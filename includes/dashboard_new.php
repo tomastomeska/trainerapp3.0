@@ -18,6 +18,7 @@
  * @var array<int, int> $calculatorUnseenCounts
  * @var int $diaryActiveReminderCount
  * @var bool $exerciseDatabaseEnabled
+ * @var bool $trainingPlansEnabled
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
 require_once __DIR__ . '/info_channel_notification.php';
@@ -483,6 +484,17 @@ renderHeader('Dashboard', false, true, true);
                 <span class="quick-tile__label"><i class="fas fa-layer-group me-1"></i>Sady</span>
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
             </a>
+            <?php if ($trainingPlansEnabled): ?>
+            <a data-shortcut="training_plans" href="<?= BASE_URL ?>/training_plans.php" class="quick-tile quick-tile-warning">
+                <span class="quick-tile__label"><i class="fas fa-clipboard-list me-1"></i>Tréninkové plány</span>
+                <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
+            </a>
+            <?php else: ?>
+            <div data-shortcut="training_plans" class="quick-tile quick-tile-muted quick-tile-disabled">
+                <span class="quick-tile__label d-flex align-items-center flex-wrap gap-1"><i class="fas fa-clipboard-list me-1"></i>Tréninkové plány <span class="badge rounded-pill bg-secondary">Připravujeme</span></span>
+                <span class="quick-tile__value"><i class="fas fa-ban"></i></span>
+            </div>
+            <?php endif; ?>
             <a data-shortcut="payments" href="<?= BASE_URL ?>/payments.php" class="quick-tile quick-tile-muted">
                 <span class="quick-tile__label"><i class="fas fa-wallet me-1"></i>Platby</span>
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>

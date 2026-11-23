@@ -103,7 +103,7 @@ try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS online_training_exercises (
         id INT AUTO_INCREMENT PRIMARY KEY,
         online_training_id INT NOT NULL,
-        exercise_id INT NOT NULL,
+        exercise_id INT NULL,
         exercise_order INT NOT NULL,
         exercise_name VARCHAR(200) NOT NULL,
         sport_type VARCHAR(40) NOT NULL DEFAULT 'standard',

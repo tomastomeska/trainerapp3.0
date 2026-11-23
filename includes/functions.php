@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/workout_set_snapshots.php';
 // ============================================================
 // Pomocné funkce
 // ============================================================
@@ -3785,6 +3786,20 @@ function getSeriesForExercise(int $sessionId, int $exerciseId): array {
     return $stmt->fetchAll();
 }
 
+function getSeriesForSessionExercise(int $sessionId, int $sessionExerciseId): array {
+    if ($sessionExerciseId <= 0) {
+        return [];
+    }
+    $pdo = getDB();
+    $stmt = $pdo->prepare(
+        'SELECT * FROM session_series
+         WHERE session_id = ? AND training_session_exercise_id = ?
+         ORDER BY series_order ASC'
+    );
+    $stmt->execute([$sessionId, $sessionExerciseId]);
+    return $stmt->fetchAll();
+}
+
 function formatSeriesDuration(int $seconds): string {
   $seconds = max(0, $seconds);
   $hours = intdiv($seconds, 3600);
@@ -3843,9 +3858,9 @@ function trainingElapsedCentiseconds(?string $startedAt): int {
 function getWorkoutSetExercises(int $setId): array {
     $pdo  = getDB();
     $stmt = $pdo->prepare(
-  'SELECT wse.*, e.name AS exercise_name, e.sport_type, e.is_timed
+  'SELECT wse.*, COALESCE(NULLIF(wse.exercise_name_snapshot, \'\'), e.name) AS exercise_name, e.sport_type, e.is_timed
          FROM workout_set_exercises wse
-         JOIN exercises e ON wse.exercise_id = e.id
+         LEFT JOIN exercises e ON wse.exercise_id = e.id
          WHERE wse.workout_set_id = ?
          ORDER BY wse.exercise_order ASC'
     );
@@ -3934,7 +3949,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
     $pdo = getDB();
 
     $snapshot = $pdo->prepare(
-        'SELECT tse.exercise_id, tse.exercise_order, tse.exercise_name, tse.sport_type, tse.is_timed
+        'SELECT tse.id AS session_exercise_id, tse.exercise_id, tse.exercise_order, tse.exercise_name, tse.sport_type, tse.is_timed
          FROM training_session_exercises tse
          WHERE tse.session_id = ?
          ORDER BY tse.exercise_order ASC'
@@ -3956,7 +3971,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
       // Kompatibilita: některé session byly založeny bez is_timed ve snapshotu (výchozí 0).
       if (!$needsTimed) {
         $hasNonStandardModeInDb = false;
-        $ids = array_values(array_unique(array_map(fn($row) => (int)$row['exercise_id'], $snapshotRows)));
+        $ids = array_values(array_unique(array_filter(array_map(fn($row) => (int)$row['exercise_id'], $snapshotRows))));
         if (!empty($ids)) {
           $inClause = implode(',', array_fill(0, count($ids), '?'));
           $stmtAnyTimed = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND is_timed <> 0");
@@ -3969,7 +3984,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
       }
 
         if ($needsSportType || $needsTimed) {
-            $ids = array_values(array_unique(array_map(fn($row) => (int)$row['exercise_id'], $snapshotRows)));
+            $ids = array_values(array_unique(array_filter(array_map(fn($row) => (int)$row['exercise_id'], $snapshotRows))));
             if (!empty($ids)) {
                 $inClause = implode(',', array_fill(0, count($ids), '?'));
                 $stmtTypes = $pdo->prepare("SELECT id, sport_type, is_timed FROM exercises WHERE id IN ($inClause)");
@@ -4013,7 +4028,9 @@ function getSessionExercises(int $sessionId, int $setId): array {
     foreach ($setExercises as $row) {
         $eid = (int)$row['exercise_id'];
         $ord = (int)$row['exercise_order'];
-        $result[$eid] = [
+        $key = $eid > 0 ? 'exercise:' . $eid : 'set:' . (int)$row['id'];
+        $result[$key] = [
+            'session_exercise_id' => 0,
             'exercise_id'    => $eid,
             'exercise_order' => $ord,
             'exercise_name'  => $row['exercise_name'],
@@ -4039,6 +4056,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
         if (!isset($result[$eid])) {
             $maxOrder++;
             $result[$eid] = [
+                'session_exercise_id' => 0,
                 'exercise_id'    => $eid,
                 'exercise_order' => $maxOrder,
                 'exercise_name'  => $row['exercise_name'],
@@ -4466,7 +4484,9 @@ function sendTrainingEmail(string $toEmail, array $session, array $exercises, ar
     $totalSeries       = 0;
 
     foreach ($exercises as $i => $ex) {
-        $series = getSeriesForExercise((int)$session['id'], (int)$ex['exercise_id']);
+        $series = !empty($ex['session_exercise_id'])
+            ? getSeriesForSessionExercise((int)$session['id'], (int)$ex['session_exercise_id'])
+            : getSeriesForExercise((int)$session['id'], (int)$ex['exercise_id']);
         if (empty($series)) continue;
       $exerciseMode = ((int)($ex['is_timed'] ?? 0) === 1)
         ? 'timed'
