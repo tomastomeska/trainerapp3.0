@@ -17,6 +17,7 @@
  * @var string $supportQrNote
  * @var array<int, int> $calculatorUnseenCounts
  * @var int $diaryActiveReminderCount
+ * @var bool $exerciseDatabaseEnabled
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
 require_once __DIR__ . '/info_channel_notification.php';
@@ -467,6 +468,17 @@ renderHeader('Dashboard', false, true, true);
                 <span class="quick-tile__label"><i class="fas fa-list me-1"></i>Cviky</span>
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
             </a>
+            <?php if ($exerciseDatabaseEnabled): ?>
+            <a data-shortcut="exercise_database" href="<?= BASE_URL ?>/exercise_database.php" class="quick-tile quick-tile-info">
+                <span class="quick-tile__label"><i class="fas fa-dumbbell me-1"></i>Databáze cviků</span>
+                <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
+            </a>
+            <?php else: ?>
+            <div data-shortcut="exercise_database" class="quick-tile quick-tile-muted quick-tile-disabled">
+                <span class="quick-tile__label d-flex align-items-center flex-wrap gap-1"><i class="fas fa-lock me-1"></i>Databáze cviků <span class="badge rounded-pill bg-secondary">Připravujeme</span></span>
+                <span class="quick-tile__value"><i class="fas fa-ban"></i></span>
+            </div>
+            <?php endif; ?>
             <a data-shortcut="sets" href="<?= BASE_URL ?>/sady.php" class="quick-tile quick-tile-info">
                 <span class="quick-tile__label"><i class="fas fa-layer-group me-1"></i>Sady</span>
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>

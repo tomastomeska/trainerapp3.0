@@ -434,37 +434,41 @@ renderHeader(h($athleteDisplayName), true, true);
 
 <style>
     #athlete-detail-card-list {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
         gap: .75rem;
-        align-items: start;
+        align-items: flex-start;
     }
 
-    #athlete-detail-card-list .athlete-detail-order-group {
-        display: contents;
-    }
-
-    #athlete-detail-card-list .athlete-detail-order-group > [class*="col-"] {
-        display: contents;
+    #athlete-detail-card-list .athlete-detail-order-column {
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        gap: .75rem;
+        min-width: 0;
     }
 
     #athlete-detail-card-list .athlete-detail-order-card {
-        grid-column: 1 / -1;
+        flex: 0 0 auto;
         width: 100%;
+        height: auto !important;
         min-width: 0;
         margin: 0 !important;
     }
 
-    #athlete-detail-card-list .athlete-detail-order-card--half {
-        grid-column: 1 / -1;
-    }
+    @media (max-width: 767.98px) {
+        #athlete-detail-card-list {
+            flex-direction: column;
+        }
 
-    #athlete-detail-card-list .athlete-detail-order-card--weight {
-        grid-column: 1 / -1;
-    }
+        #athlete-detail-card-list .athlete-detail-order-column {
+            display: contents;
+        }
 
-    #athlete-detail-card-list .athlete-detail-order-card--chart {
-        grid-column: 1 / -1;
+        #athlete-detail-card-list .athlete-detail-order-card {
+            flex-basis: 100%;
+        }
     }
 
     #athlete-detail-page .btn:not(.btn-close) {
@@ -590,34 +594,45 @@ renderHeader(h($athleteDisplayName), true, true);
         padding: .5rem .75rem;
     }
 
+    #athlete-detail-page .page-header {
+        flex-wrap: wrap;
+    }
+
+    #athlete-detail-page .page-header > .athlete-detail-actions {
+        flex: 1 1 100%;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+        margin-left: 0 !important;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    #athlete-detail-page .athlete-detail-actions > a,
+    #athlete-detail-page .athlete-detail-actions > form {
+        flex: 1 0 auto;
+        width: auto;
+    }
+
+    #athlete-detail-page .athlete-detail-actions > form {
+        display: inline-flex;
+    }
+
+    #athlete-detail-page .athlete-detail-actions > form > .btn {
+        flex: 1 1 auto;
+        width: auto;
+    }
+
     @media (min-width: 768px) {
         #athlete-detail-page .page-header {
             align-items: center;
-            flex-wrap: wrap;
-        }
-
-        #athlete-detail-page .page-header > .athlete-detail-actions {
-            flex: 1 1 100%;
-            flex-direction: row;
-            flex-wrap: wrap;
-            align-items: center;
-            width: 100%;
-            margin-left: 0 !important;
-        }
-
-        #athlete-detail-page .athlete-detail-actions > a,
-        #athlete-detail-page .athlete-detail-actions > form,
-        #athlete-detail-page .athlete-detail-actions > form > .btn {
-            width: auto;
         }
 
         #athlete-detail-page .athlete-detail-actions > a,
         #athlete-detail-page .athlete-detail-actions > form > .btn {
             text-align: center;
-        }
-
-        #athlete-detail-page .athlete-detail-actions > form {
-            display: inline-flex !important;
         }
     }
 
@@ -685,6 +700,8 @@ renderHeader(h($athleteDisplayName), true, true);
 </div>
 
 <div id="athlete-detail-card-list">
+<div class="athlete-detail-order-column"></div>
+<div class="athlete-detail-order-column"></div>
 <div class="card border-0 shadow-sm mb-4 athlete-detail-order-card" id="start-training" style="order: 1">
     <div class="card-header athlete-detail-card-header p-0">
         <button class="athlete-detail-card-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#athleteDetailStartTraining" aria-expanded="false" aria-controls="athleteDetailStartTraining">
@@ -1762,6 +1779,25 @@ function openActiveTrainingWarning() {
 </div>
 
 </div>
+
+<script>
+(function () {
+    var list = document.getElementById('athlete-detail-card-list');
+    if (!list) return;
+
+    var columns = list.querySelectorAll('.athlete-detail-order-column');
+    var cards = list.querySelectorAll('.athlete-detail-order-card');
+    cards.forEach(function (card) {
+        var order = parseInt(card.style.order, 10);
+        var column = columns[order % 2 === 0 ? 1 : 0];
+        if (column) column.appendChild(card);
+    });
+
+    list.querySelectorAll('.athlete-detail-order-group').forEach(function (group) {
+        group.remove();
+    });
+}());
+</script>
 
 </div>
 

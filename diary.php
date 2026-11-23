@@ -439,8 +439,11 @@ $reminderTimeValue = (string)($formValues['remind_time'] ?? (
 .diary-reminder-card__content h3 { margin: 0 0 .55rem; color: #263445; font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
 .diary-reminder-detail { margin-top: .3rem; color: #566579; font-size: .88rem; overflow-wrap: anywhere; }
 .diary-reminder-detail i { width: 1rem; color: #8793a3; text-align: center; }
-.diary-reminder-card__actions { display: flex; flex-wrap: wrap; gap: .45rem; padding: .75rem 1.15rem; border-top: 1px solid #edf0f4; background: #fbfcfd; }
+.diary-reminder-card__actions { display: flex; flex-direction: row; flex-wrap: nowrap; gap: .45rem; padding: .75rem 1.15rem; border-top: 1px solid #edf0f4; background: #fbfcfd; }
+.diary-reminder-card__actions > a,
+.diary-reminder-card__actions > form { flex: 1 1 0; min-width: 0; }
 .diary-reminder-card__actions form { margin: 0; }
+.diary-reminder-card__actions .btn { width: 100%; min-width: 0; white-space: normal; }
 .diary-reminder-delete { border-color: #dce3eb; background: #fff; color: #5f4b10; }
 .diary-reminder-delete:hover,
 .diary-reminder-delete:focus-visible { border-color: #dc3545; background: #fff5f5; color: #a61e2d; }
@@ -578,10 +581,10 @@ $reminderTimeValue = (string)($formValues['remind_time'] ?? (
                         <div class="form-text">Vyberte den nebo dny. Opakování začne od prvního data a pokračuje, dokud ho nevypnete nebo připomínku nesmažete.</div>
                     </fieldset>
                 </div>
-                <div class="col-12 d-flex flex-wrap gap-2">
+                <div class="col-12 d-flex gap-2">
                     <button class="btn btn-warning fw-bold" type="submit"><i class="fas fa-save me-1"></i><?= $editReminder ? 'Uložit změny' : 'Přidat do diáře' ?></button>
                     <?php if ($editReminder): ?><a href="<?= BASE_URL ?>/diary.php" class="btn btn-outline-secondary">Zrušit úpravu</a><?php endif; ?>
-                    <button class="btn btn-outline-secondary ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#reminderFormPanel" aria-controls="reminderFormPanel">Zavřít</button>
+                    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#reminderFormPanel" aria-controls="reminderFormPanel">Zavřít</button>
                 </div>
             </form>
                 </div>

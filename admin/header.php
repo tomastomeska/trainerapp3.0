@@ -121,6 +121,13 @@ function renderAdminHeader(string $title = ''): void {
 			],
 		],
 		[
+			'type' => 'group', 'id' => 'exercise_database', 'label' => 'Databáze cviků', 'icon' => 'fa-dumbbell',
+			'items' => [
+				['label' => 'Přístupy trenérů', 'icon' => 'fa-key', 'href' => 'exercise_database.php', 'match' => ['exercise_database.php']],
+				['label' => 'Správa cviků', 'icon' => 'fa-list-check', 'href' => 'exercise_database_catalog.php', 'match' => ['exercise_database_catalog.php']],
+			],
+		],
+		[
 			'type' => 'group', 'id' => 'mycoach', 'label' => 'MyCoach', 'icon' => 'fa-brain',
 			'items' => [
 				['label' => 'Administrace', 'icon' => 'fa-gears', 'href' => 'mycoach.php', 'match' => ['mycoach.php']],

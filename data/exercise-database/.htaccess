@@ -1,0 +1,7 @@
+<FilesMatch "\.(lock|tmp)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "\.php$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

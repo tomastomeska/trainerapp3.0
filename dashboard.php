@@ -12,6 +12,7 @@ requireLogin();
 
 $coachId = getCurrentCoachId();
 $pdo     = getDB();
+$exerciseDatabaseEnabled = exerciseDatabaseAccessIsEnabled($pdo, (int)$coachId);
 $diaryActiveReminderCount = 0;
 try {
     $diaryActiveReminderCount = diaryCountUpcomingReminders($pdo, 'coach', (int)$coachId);

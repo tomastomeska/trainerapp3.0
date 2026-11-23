@@ -3,6 +3,7 @@
 // Volá se: renderHeader('Název stránky');
 require_once __DIR__ . '/support_widget.php';
 require_once __DIR__ . '/dashboard_layout.php';
+require_once __DIR__ . '/exercise_database_access.php';
 
 function renderHeader(string $title = '', bool $withCharts = false, bool $compactNav = false, ?bool $sidebarNav = null): void {
     if (!isLoggedIn() && athleteIsLoggedIn() && ($sidebarNav ?? true)) {
@@ -11,6 +12,9 @@ function renderHeader(string $title = '', bool $withCharts = false, bool $compac
         return;
     }
     $coach   = getCurrentCoach();
+    $exerciseDatabaseEnabled = $coach
+        ? exerciseDatabaseAccessIsEnabled(getDB(), (int)$coach['id'])
+        : false;
     $sidebarNav = $sidebarNav ?? (bool)$coach;
     if ($sidebarNav) {
         $compactNav = true;
@@ -274,6 +278,18 @@ if ($coach) {
                     <a class="nav-link" href="<?= BASE_URL ?>/exercises.php">
                         <i class="fas fa-list me-1"></i>Cviky
                     </a>
+                </li>
+                <li class="nav-item">
+                    <?php if ($exerciseDatabaseEnabled): ?>
+                    <a class="nav-link d-inline-flex align-items-center" href="<?= BASE_URL ?>/exercise_database.php">
+                        <i class="fas fa-dumbbell me-1"></i>Databáze cviků
+                    </a>
+                    <?php else: ?>
+                    <span class="nav-link disabled d-inline-flex align-items-center" aria-disabled="true" tabindex="-1">
+                        <i class="fas fa-dumbbell me-1"></i>Databáze cviků
+                        <span class="badge rounded-pill bg-secondary ms-1">Připravujeme</span>
+                    </span>
+                    <?php endif; ?>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" href="<?= BASE_URL ?>/sady.php">

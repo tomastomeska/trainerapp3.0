@@ -11,7 +11,8 @@ function dashboardQuickMenuCatalog(string $role): array {
         return [
             'athletes' => 'Sportovci', 'messages' => $common['messages'],
             'calendar' => $common['calendar'], 'diary' => $common['diary'], 'info' => 'Infokanál',
-            'exercises' => 'Cviky', 'sets' => 'Sady', 'payments' => 'Platby',
+            'exercises' => 'Cviky', 'exercise_database' => 'Databáze cviků',
+            'sets' => 'Sady', 'payments' => 'Platby',
             'mealplans' => $common['mealplans'], 'calculators' => $common['calculators'],
             'gallery' => $common['gallery'],
             'profile' => 'Můj profil', 'events' => $common['events'], 'online' => $common['online'],

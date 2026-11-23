@@ -2378,3 +2378,30 @@ body.dashboard-sidebar-layout .table-responsive {
 /* Barevné pruhy pro cviky v sadě */
 .exercise-block:nth-child(odd)  .card-header { background: #1e293b !important; }
 .exercise-block:nth-child(even) .card-header { background: #0f172a !important; }
+
+/* Keep grouped actions in one horizontal row across screen sizes. */
+:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    column-gap: .5rem;
+}
+
+:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto !important;
+    white-space: normal;
+}
+
+:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > form {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto !important;
+}
+
+:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > form > .btn {
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+}

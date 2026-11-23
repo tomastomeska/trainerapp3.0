@@ -10,6 +10,10 @@ config/env.staging.php
 # Produkcni SQL dumpy s realnymi daty
 sql/d391857_tplan.sql
 
+# Runtime lock and temporary files for the exercise catalog
+data/exercise-database/.exercises.lock
+data/exercise-database/exercises.json.*.tmp
+
 # Uploadované soubory (nepatří do repozitáře)
 uploads/athletes/*
 uploads/exercises/*
