@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $stmt = $pdo->prepare('SELECT id FROM exercises WHERE id = ? AND coach_id = ?');
         $stmt->execute([$exId, $coachId]);
         if ($stmt->fetch()) {
-            // Zkontroluj, zda cvik není použit v sadě nebo ve snapshotu tréninku
+            // Zkontroluj, zda cvik není použit v tréninkové sadě nebo ve snapshotu tréninku
             $stmt2 = $pdo->prepare('SELECT COUNT(*) FROM workout_set_exercises WHERE exercise_id = ?');
             $stmt2->execute([$exId]);
             $setUsage = (int)$stmt2->fetchColumn();
@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $sessionUsage = (int)$stmt3->fetchColumn();
 
             if ($setUsage > 0 || $sessionUsage > 0) {
-                $error = 'Tento cvik nelze smazat, protože je použit v sadě nebo v historii tréninků.';
+                $error = 'Tento cvik nelze smazat, protože je použit v tréninkové sadě nebo v historii tréninků.';
             } else {
                 $pdo->prepare('DELETE FROM exercises WHERE id = ? AND coach_id = ?')
                     ->execute([$exId, $coachId]);
@@ -470,7 +470,7 @@ renderHeader('Cviky', false, true);
                         <div class="text-muted small me-2">
                             <?php if ($ex['set_count'] > 0): ?>
                             <span class="badge bg-light text-dark border">
-                                <?= $ex['set_count'] ?> <?= $ex['set_count'] === 1 ? 'sada' : 'sad' ?>
+                                <?= $ex['set_count'] ?> <?= $ex['set_count'] === 1 ? 'tréninková sada' : 'tréninkových sad' ?>
                             </span>
                             <?php endif; ?>
                             <?php if ($ex['series_count'] > 0): ?>
@@ -497,7 +497,7 @@ renderHeader('Cviky', false, true);
                             </form>
                             <?php else: ?>
                             <button class="btn btn-outline-secondary btn-sm" disabled
-                                    title="Nelze smazat – cvik je použit v sadě">
+                                    title="Nelze smazat – cvik je použit v tréninkové sadě">
                                 <i class="fas fa-lock"></i>
                             </button>
                             <?php endif; ?>
@@ -604,7 +604,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <i class="fas fa-globe me-1"></i>
         <span class="fw-bold">Globální cviky</span>
         <span class="badge bg-light text-dark ms-1"><?= count($globalExercises) ?></span>
-        <span class="ms-auto small opacity-75">Spravuje superadministrátor &ndash; lze použít v sadách</span>
+        <span class="ms-auto small opacity-75">Spravuje superadministrátor &ndash; lze použít v tréninkových sadách</span>
     </div>
     <div class="card-body p-0">
         <div class="p-3 border-bottom bg-light-subtle">
@@ -645,7 +645,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
                 <div class="text-muted small d-flex gap-2">
                     <?php if ($ex['set_count'] > 0): ?>
-                    <span class="badge bg-light text-dark border"><?= $ex['set_count'] ?> sad</span>
+                    <span class="badge bg-light text-dark border"><?= $ex['set_count'] ?> tréninkových sad</span>
                     <?php endif; ?>
                     <?php if ($ex['series_count'] > 0): ?>
                     <span class="badge bg-light text-dark border"><?= $ex['series_count'] ?> sérií</span>

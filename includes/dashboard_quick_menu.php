@@ -12,7 +12,7 @@ function dashboardQuickMenuCatalog(string $role): array {
             'athletes' => 'Sportovci', 'messages' => $common['messages'],
             'calendar' => $common['calendar'], 'diary' => $common['diary'], 'info' => 'Infokanál',
             'exercises' => 'Cviky', 'exercise_database' => 'Databáze cviků',
-            'sets' => 'Sady', 'training_plans' => 'Tréninkové plány', 'payments' => 'Platby',
+            'sets' => 'Tréninkové sady', 'training_plans' => 'Tréninkové plány', 'payments' => 'Platby',
             'mealplans' => $common['mealplans'], 'calculators' => $common['calculators'],
             'gallery' => $common['gallery'],
             'profile' => 'Můj profil', 'events' => $common['events'], 'online' => $common['online'],

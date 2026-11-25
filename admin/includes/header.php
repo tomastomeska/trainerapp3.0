@@ -44,7 +44,7 @@ function renderHeader(string $title = '', bool $withCharts = false): void {
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" href="<?= BASE_URL ?>/sady.php">
-                        <i class="fas fa-layer-group me-1"></i>Sady
+                        <i class="fas fa-layer-group me-1"></i>Tréninkové sady
                     </a>
                 </li>
                 <li class="nav-item">

@@ -155,6 +155,23 @@ renderAthleteHeader('Profil sportovce', false, true, true);
         padding: 0.8rem 0.85rem;
     }
 
+    .athlete-mobile-dashboard .btn,
+    .athlete-calculator-card-header .btn {
+        padding: 0.25rem 0.45rem;
+        font-size: 0.78rem;
+        line-height: 1.15;
+    }
+
+    .athlete-mobile-profile-photo form > .d-flex .btn {
+        padding: 0.25rem 0.35rem;
+        font-size: 0.75rem;
+        white-space: nowrap;
+    }
+
+    .athlete-mobile-payments-summary .athlete-mobile-summary-card__head .btn {
+        white-space: nowrap;
+    }
+
     .athlete-mobile-accordion .accordion-button,
     .athlete-mobile-accordion .accordion-button:not(.collapsed) {
         background: #212529;
@@ -306,8 +323,9 @@ renderAthleteHeader('Profil sportovce', false, true, true);
     }
 
     .athlete-mobile-accordion .accordion-button {
-        padding: 0.8rem 0.9rem;
+        padding: 0.65rem 0.8rem;
         font-weight: 700;
+        font-size: 0.92rem;
     }
 
     .athlete-mobile-accordion .accordion-body {
@@ -507,8 +525,8 @@ renderAthleteHeader('Profil sportovce', false, true, true);
                     <input type="hidden" name="action" value="save_profile_photo">
                     <input type="file" name="photo" class="form-control form-control-sm" accept="image/*" required>
                     <div class="d-flex flex-wrap gap-2 mt-2">
-                        <button type="submit" class="btn btn-warning btn-sm"><i class="fas fa-upload me-1"></i>Nahrát fotografii</button>
-                        <a href="<?= BASE_URL ?>/athlete_profile_edit.php" class="btn btn-warning btn-sm"><i class="fas fa-pen me-1"></i>Upravit profil</a>
+                        <button type="submit" class="btn btn-warning btn-sm" aria-label="Nahrát fotografii" title="Nahrát fotografii"><i class="fas fa-upload me-1"></i>Nahrát</button>
+                        <a href="<?= BASE_URL ?>/athlete_profile_edit.php" class="btn btn-warning btn-sm" aria-label="Upravit profil" title="Upravit profil"><i class="fas fa-pen me-1"></i>Upravit</a>
                     </div>
                 </form>
             </div>
@@ -981,8 +999,8 @@ $calcBmiToneClass = [
         <span><i class="fas fa-calculator me-2" style="color:#d4a73c"></i>Kalkulačky</span>
         <div class="d-flex gap-2 flex-wrap">
             <?php if (calculatorIsEnabled('performance')): ?><a href="<?= BASE_URL ?>/performance.php" class="btn btn-outline-light btn-sm">Výkonnost a regenerace</a><?php endif; ?>
-            <a href="<?= BASE_URL ?>/calculators_print.php?type=report&amp;print=1" target="_blank" rel="noopener" class="btn btn-outline-light btn-sm"><i class="fas fa-print me-1"></i>Tisk zprávy</a>
-            <a href="<?= BASE_URL ?>/calculators.php" class="btn btn-warning btn-sm fw-semibold"><i class="fas fa-arrow-right me-1"></i>Otevřít Kalkulačky</a>
+            <a href="<?= BASE_URL ?>/calculators_print.php?type=report&amp;print=1" target="_blank" rel="noopener" class="btn btn-outline-light btn-sm" title="Tisk zprávy"><i class="fas fa-print me-1"></i><span class="d-inline d-md-none">Tisk</span><span class="d-none d-md-inline">Tisk zprávy</span></a>
+            <a href="<?= BASE_URL ?>/calculators.php" class="btn btn-warning btn-sm fw-semibold" title="Otevřít Kalkulačky"><i class="fas fa-arrow-right me-1"></i><span class="d-inline d-md-none">Otevřít</span><span class="d-none d-md-inline">Otevřít Kalkulačky</span></a>
         </div>
     </div>
     <div class="card-body">
@@ -1174,7 +1192,7 @@ $calcBmiToneClass = [
                 <thead class="table-light">
                 <tr>
                     <th>Datum</th>
-                    <th>Sada</th>
+                    <th>Tréninková sada</th>
                     <th>Místo</th>
                     <th>Stav</th>
                     <th></th>

@@ -384,7 +384,7 @@ function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int
     $setStmt->execute([$setId, $coachId]);
     $set = $setStmt->fetch();
     if (!$set) {
-        throw new RuntimeException('Sada nebyla nalezena nebo je archivovaná.');
+        throw new RuntimeException('Tréninková sada nebyla nalezena nebo je archivovaná.');
     }
     $athleteStmt = $pdo->prepare('SELECT id FROM athletes WHERE id = ? AND coach_id = ? LIMIT 1');
     $athleteStmt->execute([$athleteId, $coachId]);
@@ -419,7 +419,7 @@ function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int
         foreach ($exerciseStmt->fetchAll() as $exercise) {
             $insertExercise->execute([$trainingId, $exercise['exercise_id'], $exercise['exercise_order'], $exercise['name'], $exercise['sport_type'] ?? 'standard', (int)($exercise['is_timed'] ?? 0)]);
             $onlineExerciseId = (int)$pdo->lastInsertId();
-            // Sady obsahuji cviky, jejich serie se vytvari az v konkretni session.
+            // Tréninkové sady obsahuji cviky, jejich serie se vytvari az v konkretni session.
             // Pro online pripravu vytvorime jednu serii; trener ji muze rozsirit v editoru.
             $pdo->prepare('INSERT INTO online_training_series (online_training_exercise_id, series_order) VALUES (?, 1)')->execute([$onlineExerciseId]);
         }

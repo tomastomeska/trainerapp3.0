@@ -169,7 +169,10 @@ renderAdminHeader('Trenéři');
                         <span class="text-muted">Bez e-mailu</span>
                         <?php endif; ?>
                     </td>
-                    <td class="text-nowrap"><?= $c['last_login'] ? formatDateTime($c['last_login']) : 'Nikdy' ?></td>
+                    <td class="text-nowrap">
+                        <div><?= $c['last_login'] ? formatDateTime($c['last_login']) : 'Nikdy' ?></div>
+                        <div class="small"><?= formatLastActivityBadge($c['last_activity_at'] ?? null, 'Aktivní:') ?></div>
+                    </td>
                     <td class="text-center">
                         <a href="<?= BASE_URL ?>/admin/athletes.php?coach_id=<?= (int)$c['id'] ?>" class="badge text-bg-warning text-decoration-none" title="Zobrazit sportovce trenéra"><?= (int)$c['athlete_count'] ?></a>
                     </td>
@@ -313,6 +316,10 @@ renderAdminHeader('Trenéři');
                     <div class="coach-mobile-row">
                         <span class="coach-mobile-row__label">Poslední přihlášení</span>
                         <span><?= $c['last_login'] ? formatDateTime($c['last_login']) : 'Nikdy' ?></span>
+                    </div>
+                    <div class="coach-mobile-row">
+                        <span class="coach-mobile-row__label">Naposledy aktivní</span>
+                        <span><?= formatLastActivityBadge($c['last_activity_at'] ?? null) ?></span>
                     </div>
                         <div class="coach-mobile-row">
                             <span class="coach-mobile-row__label">Heslo</span>

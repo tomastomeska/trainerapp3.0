@@ -208,7 +208,7 @@ renderAdminHeader('Přehled');
     </div>
     <div class="card border-0 shadow-sm admin-stat-card">
         <div class="admin-stat-card__value" style="color:#0f4c81"><?= $totalCoachSets ?></div>
-        <div class="text-muted small admin-stat-card__label">Sad vytvořených trenéry</div>
+        <div class="text-muted small admin-stat-card__label">Tréninkových sad vytvořených trenéry</div>
     </div>
 </div>
 

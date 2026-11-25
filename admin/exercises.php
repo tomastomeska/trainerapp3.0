@@ -192,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect(BASE_URL . '/admin/exercises.php');
         }
         if ($ex['used'] > 0) {
-            flash('danger', 'Cvik nelze smazat – je použit v sadách trenérů.');
+            flash('danger', 'Cvik nelze smazat – je použit v tréninkových sadách trenérů.');
             redirect(BASE_URL . '/admin/exercises.php');
         }
         if ($ex['photo']) deleteUploadedPhoto($ex['photo'], 'exercises');
@@ -225,7 +225,7 @@ renderAdminHeader('Globální cviky');
 <div class="d-flex align-items-center justify-content-between mb-4">
     <div>
         <h4 class="mb-0 fw-bold"><i class="fas fa-globe me-2" style="color:#7c3aed"></i>Globální cviky</h4>
-        <p class="text-muted small mb-0">Cviky viditelné všem trenérům pro použití v sadách</p>
+        <p class="text-muted small mb-0">Cviky viditelné všem trenérům pro použití v tréninkových sadách</p>
     </div>
     <div class="d-flex gap-2">
         <a href="<?= BASE_URL ?>/admin/exercise_export.php?format=csv" class="btn btn-outline-success btn-sm">
@@ -426,7 +426,7 @@ renderAdminHeader('Globální cviky');
                     <!-- Statistiky -->
                     <div class="text-muted small d-flex gap-2 me-2">
                         <?php if ($ex['set_count'] > 0): ?>
-                        <span class="badge bg-light text-dark border"><?= $ex['set_count'] ?> sad</span>
+                        <span class="badge bg-light text-dark border"><?= $ex['set_count'] ?> tréninkových sad</span>
                         <?php endif; ?>
                         <?php if ($ex['series_count'] > 0): ?>
                         <span class="badge bg-light text-dark border"><?= $ex['series_count'] ?> sérií</span>
@@ -452,7 +452,7 @@ renderAdminHeader('Globální cviky');
                         </form>
                         <?php else: ?>
                         <button class="btn btn-outline-secondary btn-sm" disabled
-                                title="Nelze smazat – cvik je použit v sadách">
+                                title="Nelze smazat – cvik je použit v tréninkových sadách">
                             <i class="fas fa-lock"></i>
                         </button>
                         <?php endif; ?>

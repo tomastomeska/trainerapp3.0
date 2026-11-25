@@ -426,9 +426,10 @@ function renderSupportWidget(string $userType = 'coach'): void {
     position: fixed;
     right: 18px;
     bottom: 90px;
-    width: 330px;
+    width: min(480px, calc(100vw - 36px));
     max-width: calc(100vw - 24px);
-    height: 440px;
+    height: min(72vh, 760px);
+    min-height: min(440px, calc(100vh - 120px));
     max-height: calc(100vh - 120px);
     background: #fff;
     border-radius: 14px;
@@ -1177,7 +1178,7 @@ function renderSupportWidget(string $userType = 'coach'): void {
     });
 })();
 </script>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=6">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=7">
 <script src="<?= BASE_URL ?>/assets/js/chat-composer.js?v=6"></script>
 <?php
 }

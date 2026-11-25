@@ -28,7 +28,7 @@ if (!empty($athlete['online_only'])) {
     redirect(BASE_URL . '/athlete_detail.php?id=' . $athleteId);
 }
 
-// Ověření sady (u archivace pustíme pouze aktivní)
+// Ověření tréninkové sady (u archivace pustíme pouze aktivní)
 $setCheckSql = 'SELECT id FROM workout_sets WHERE id = ? AND ' . ((workoutSetsHasColumn('is_global') && workoutSetsHasColumn('description')) ? '(coach_id = ? OR is_global = 1)' : 'coach_id = ?');
 if (workoutSetArchivingEnabled()) {
     $setCheckSql .= ' AND is_active = 1';
@@ -37,7 +37,7 @@ $stmt = $pdo->prepare($setCheckSql);
 $stmt->execute([$workoutSetId, $coachId]);
 $workoutSet = $stmt->fetch();
 if (!$workoutSet) {
-    flash('danger', 'Sada nenalezena nebo je archivovaná.');
+    flash('danger', 'Tréninková sada nenalezena nebo je archivovaná.');
     redirect(BASE_URL . '/athlete_detail.php?id=' . $athleteId);
 }
 

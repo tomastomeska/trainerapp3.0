@@ -24,7 +24,7 @@ switch ($action) {
         echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
         break;
 
-    // Sady daného trenéra
+    // Tréninkové sady daného trenéra
     case 'sets':
         $coachId = (int)($_GET['coach_id'] ?? 0);
         if (!$coachId) { echo '[]'; exit; }
@@ -38,7 +38,7 @@ switch ($action) {
         echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
         break;
 
-    // Cviky v sadě
+    // Cviky v tréninkové sadě
     case 'exercises':
         $setId = (int)($_GET['set_id'] ?? 0);
         if (!$setId) { echo '[]'; exit; }

@@ -15,7 +15,7 @@ if (getenv('TRAINERAPP_ALLOW_SET_NAME_MIGRATION') !== '1') {
 try {
     $pdo = getDB();
     runWorkoutSetNameMigration($pdo);
-    fwrite(STDOUT, "Migrace názvových položek sad a tréninků proběhla úspěšně.\n");
+    fwrite(STDOUT, "Migrace názvových položek tréninkových sad a tréninků proběhla úspěšně.\n");
 } catch (Throwable $e) {
     fwrite(STDERR, 'Migrace selhala: ' . $e->getMessage() . "\n");
     exit(1);

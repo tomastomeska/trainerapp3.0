@@ -739,7 +739,7 @@ renderHeader('Můj profil', false, true);
                 <div class="col-6 col-xl-3"><div class="rounded-3 bg-light p-3 text-center"><div class="fs-4 fw-bold text-warning"><?= $stats['athletes'] ?></div><div class="small text-muted">Sportovců</div></div></div>
                 <div class="col-6 col-xl-3"><div class="rounded-3 bg-light p-3 text-center"><div class="fs-4 fw-bold text-warning"><?= $stats['sessions'] ?></div><div class="small text-muted">Dokončených tréninků</div></div></div>
                 <div class="col-6 col-xl-3"><div class="rounded-3 bg-light p-3 text-center"><div class="fs-4 fw-bold text-warning"><?= $stats['exercises'] ?></div><div class="small text-muted">Cviků</div></div></div>
-                <div class="col-6 col-xl-3"><div class="rounded-3 bg-light p-3 text-center"><div class="fs-4 fw-bold text-warning"><?= $stats['sets'] ?></div><div class="small text-muted">Sad</div></div></div>
+                <div class="col-6 col-xl-3"><div class="rounded-3 bg-light p-3 text-center"><div class="fs-4 fw-bold text-warning"><?= $stats['sets'] ?></div><div class="small text-muted">Tréninkových sad</div></div></div>
             </div>
         </div>
     </div>

@@ -56,7 +56,7 @@ $currentMonthCollapsedSessions = array_slice($currentMonthSessions, $currentMont
 $currentMonthMobileSessions = array_slice($currentMonthSessions, 0, 4);
 $currentMonthMobileCollapsedSessions = array_slice($currentMonthSessions, 4);
 
-// Sady dostupné pro trénink (pro dropdown "Spustit trénink")
+// Tréninkové sady dostupné pro trénink (pro dropdown "Spustit trénink")
 $stmtSets = $pdo->prepare(
     'SELECT ws.*, COUNT(wse.id) AS exercise_count,
             GROUP_CONCAT(COALESCE(wse.exercise_name_snapshot, e.name) ORDER BY wse.exercise_order SEPARATOR ", ") AS exercise_names
@@ -317,7 +317,7 @@ renderHeader(h($athleteDisplayName));
             <?php if (empty($workoutSets)): ?>
             <div class="alert alert-warning py-2 mb-0">
                 <i class="fas fa-exclamation-triangle me-1"></i>
-                Nejprve vytvořte <a href="<?= BASE_URL ?>/sady.php" class="alert-link">sady</a> a
+                Nejprve vytvořte <a href="<?= BASE_URL ?>/sady.php" class="alert-link">tréninkové sady</a> a
                 <a href="<?= BASE_URL ?>/exercises.php" class="alert-link">cviky</a>.
             </div>
             <?php else: ?>
@@ -325,12 +325,12 @@ renderHeader(h($athleteDisplayName));
                 <?= csrfField() ?>
                 <input type="hidden" name="athlete_id" value="<?= $athleteId ?>">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="workout_set_id_mobile">Vyberte sadu</label>
+                    <label class="form-label fw-semibold" for="workout_set_id_mobile">Vyberte tréninkovou sadu</label>
                     <select name="workout_set_id" id="workout_set_id_mobile" class="form-select" required>
-                        <option value="">– vyberte sadu –</option>
+                        <option value="">– vyberte tréninkovou sadu –</option>
                         <?php foreach ($workoutSets as $ws): ?>
                         <option value="<?= $ws['id'] ?>">
-                            <?= h($ws['name']) ?>
+                            <?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?>
                             (<?= $ws['exercise_count'] ?> <?= $ws['exercise_count'] === 1 ? 'cvik' : ($ws['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)
                             <?php if ($ws['names_preview'] !== ''): ?>
                                 – <?= h($ws['names_preview']) ?>
@@ -363,7 +363,7 @@ renderHeader(h($athleteDisplayName));
                         <div class="admin-athlete-mobile-session-card">
                             <div class="admin-athlete-mobile-session-grid">
                                 <div><span class="text-muted">Datum:</span> <strong><?= formatDate($s['started_at']) ?></strong> <small class="text-muted"><?= date('H:i', strtotime($s['started_at'])) ?></small></div>
-                                <div><span class="text-muted">Sada:</span> <strong><?= h($s['set_name']) ?></strong></div>
+                                <div><span class="text-muted">Tréninková sada:</span> <strong><?= h($s['set_name']) ?></strong></div>
                                 <div><span class="text-muted">Místo:</span> <?= $s['location'] ? h($s['location']) : '–' ?></div>
                                 <div><span class="text-muted">Sérií:</span> <strong><?= $s['total_series'] ?></strong></div>
                                 <div><span class="text-muted">Stav:</span> <?php if ($s['completed_at']): ?><span class="badge bg-success">Dokončeno</span><?php else: ?><span class="badge bg-warning text-dark">Probíhá</span><?php endif; ?></div>
@@ -390,7 +390,7 @@ renderHeader(h($athleteDisplayName));
                             <div class="admin-athlete-mobile-session-card">
                                 <div class="admin-athlete-mobile-session-grid">
                                     <div><span class="text-muted">Datum:</span> <strong><?= formatDate($s['started_at']) ?></strong> <small class="text-muted"><?= date('H:i', strtotime($s['started_at'])) ?></small></div>
-                                    <div><span class="text-muted">Sada:</span> <strong><?= h($s['set_name']) ?></strong></div>
+                                    <div><span class="text-muted">Tréninková sada:</span> <strong><?= h($s['set_name']) ?></strong></div>
                                     <div><span class="text-muted">Místo:</span> <?= $s['location'] ? h($s['location']) : '–' ?></div>
                                     <div><span class="text-muted">Sérií:</span> <strong><?= $s['total_series'] ?></strong></div>
                                     <div><span class="text-muted">Stav:</span> <?php if ($s['completed_at']): ?><span class="badge bg-success">Dokončeno</span><?php else: ?><span class="badge bg-warning text-dark">Probíhá</span><?php endif; ?></div>
@@ -447,7 +447,7 @@ renderHeader(h($athleteDisplayName));
                                     <div class="admin-athlete-mobile-session-card">
                                         <div class="admin-athlete-mobile-session-grid">
                                             <div><span class="text-muted">Datum:</span> <strong><?= formatDate($s['started_at']) ?></strong> <small class="text-muted"><?= date('H:i', strtotime($s['started_at'])) ?></small></div>
-                                            <div><span class="text-muted">Sada:</span> <strong><?= h($s['set_name']) ?></strong></div>
+                                            <div><span class="text-muted">Tréninková sada:</span> <strong><?= h($s['set_name']) ?></strong></div>
                                             <div><span class="text-muted">Místo:</span> <?= $s['location'] ? h($s['location']) : '–' ?></div>
                                             <div><span class="text-muted">Sérií:</span> <strong><?= $s['total_series'] ?></strong></div>
                                             <div><span class="text-muted">Stav:</span> <?php if ($s['completed_at']): ?><span class="badge bg-success">Dokončeno</span><?php else: ?><span class="badge bg-warning text-dark">Probíhá</span><?php endif; ?></div>
@@ -556,7 +556,7 @@ renderHeader(h($athleteDisplayName));
                 <?php if (empty($workoutSets)): ?>
                 <div class="alert alert-warning py-2 mb-0">
                     <i class="fas fa-exclamation-triangle me-1"></i>
-                    Nejprve vytvořte <a href="<?= BASE_URL ?>/sady.php" class="alert-link">sady</a> a
+                    Nejprve vytvořte <a href="<?= BASE_URL ?>/sady.php" class="alert-link">tréninkové sady</a> a
                     <a href="<?= BASE_URL ?>/exercises.php" class="alert-link">cviky</a>.
                 </div>
                 <?php else: ?>
@@ -564,12 +564,12 @@ renderHeader(h($athleteDisplayName));
                     <?= csrfField() ?>
                     <input type="hidden" name="athlete_id" value="<?= $athleteId ?>">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold" for="workout_set_id">Vyberte sadu</label>
+                        <label class="form-label fw-semibold" for="workout_set_id">Vyberte tréninkovou sadu</label>
                         <select name="workout_set_id" id="workout_set_id" class="form-select" required>
-                            <option value="">– vyberte sadu –</option>
+                            <option value="">– vyberte tréninkovou sadu –</option>
                             <?php foreach ($workoutSets as $ws): ?>
                             <option value="<?= $ws['id'] ?>">
-                                <?= h($ws['name']) ?>
+                                <?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?>
                                 (<?= $ws['exercise_count'] ?> <?= $ws['exercise_count'] === 1 ? 'cvik' : ($ws['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)
                                 <?php if ($ws['names_preview'] !== ''): ?>
                                     – <?= h($ws['names_preview']) ?>
@@ -607,7 +607,7 @@ renderHeader(h($athleteDisplayName));
                 <thead class="table-light">
                     <tr>
                         <th>Datum</th>
-                        <th>Sada</th>
+                        <th>Tréninková sada</th>
                         <th>Místo</th>
                         <th class="text-center">Sérií</th>
                         <th>Stav</th>

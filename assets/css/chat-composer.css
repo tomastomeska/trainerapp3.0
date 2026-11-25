@@ -12,7 +12,7 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
 }
 .chat-composer-toolbar > [data-chat-send] {
     flex: 0 0 auto;

@@ -171,7 +171,7 @@ function ensureSchemaUpgrades(PDO $pdo): void {
         $pdo->exec('ALTER TABLE training_sessions ADD COLUMN deleted_by_coach_id INT NULL AFTER deleted_by_coach_at');
     }
 
-    // Snapshot cviků v konkrétní session (historie nezávislá na editaci sady)
+    // Snapshot cviků v konkrétní session (historie nezávislá na editaci tréninkové sady)
     $pdo->exec(" 
         CREATE TABLE IF NOT EXISTS `training_session_exercises` (
             `id`             INT AUTO_INCREMENT PRIMARY KEY,

@@ -426,6 +426,7 @@ renderAdminHeader('Sportovci');
                                 <td>
                                     <div class="small text-nowrap"><?= h($lastCompletedAt) ?></div>
                                     <div class="small text-muted">Poslední přihlášení: <?= h($lastLogin) ?></div>
+                                    <div class="small"><?= formatLastActivityBadge($athlete['last_activity_at'] ?? null, 'Naposledy aktivní:') ?></div>
                                 </td>
                                 <td class="text-end">
                                     <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#<?= $rowId ?>" aria-expanded="false" aria-controls="<?= $rowId ?>">

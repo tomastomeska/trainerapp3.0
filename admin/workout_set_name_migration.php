@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 set_time_limit(0);
             }
             runWorkoutSetNameMigration($pdo);
-            flash('success', 'Migrace proběhla úspěšně. Tréninky a sady jsou připravené.');
+            flash('success', 'Migrace proběhla úspěšně. Tréninky a tréninkové sady jsou připravené.');
             redirect(BASE_URL . '/admin/workout_set_name_migration.php');
         } catch (Throwable $e) {
             error_log('Workout set name migration failed: ' . $e->getMessage());
@@ -42,11 +42,11 @@ try {
     }
 }
 
-renderAdminHeader('Příprava sad a tréninků');
+renderAdminHeader('Příprava tréninkových sad a tréninků');
 ?>
 
 <div class="container-fluid py-3">
-    <h2 class="fw-bold mb-3"><i class="fas fa-database me-2 text-warning"></i>Příprava sad a tréninků</h2>
+    <h2 class="fw-bold mb-3"><i class="fas fa-database me-2 text-warning"></i>Příprava tréninkových sad a tréninků</h2>
 
     <?php if ($error !== null): ?>
         <div class="alert alert-danger"><?= h($error) ?></div>

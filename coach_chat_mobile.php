@@ -216,7 +216,7 @@ if ($target === '' && !$athlete) {
         border: none; background: #0d6efd; color: #fff; width: 42px; height: 42px; border-radius: 50%; font-size: 16px;
     }
 </style>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=6">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=7">
 <?php if (!$sidebarChat): ?>
 </head>
 <body>

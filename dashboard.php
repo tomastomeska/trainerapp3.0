@@ -729,7 +729,7 @@ renderHeader('Dashboard', false, true);
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
             </a>
             <a href="<?= BASE_URL ?>/sady.php" class="quick-tile quick-tile-info">
-                <span class="quick-tile__label"><i class="fas fa-layer-group me-1"></i>Sady</span>
+                <span class="quick-tile__label"><i class="fas fa-layer-group me-1"></i>Tréninkové sady</span>
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
             </a>
             <a href="<?= BASE_URL ?>/payments.php" class="quick-tile quick-tile-muted">

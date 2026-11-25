@@ -69,7 +69,7 @@ if (isLoggedIn()) {
     <?php $selectedAthlete = $trainings[0]; ?>
     <div class="d-flex align-items-center gap-2 mb-3"><a class="btn btn-outline-secondary btn-sm" href="<?= BASE_URL ?>/online_training.php"><i class="fas fa-arrow-left me-1"></i>Sportovci</a><strong><?= h($selectedAthlete['first_name'] . ' ' . $selectedAthlete['last_name']) ?></strong></div>
     <div class="table-responsive"><table class="table table-hover align-middle">
-    <thead><tr><th>Číslo</th><th>Sada</th><th>Odesláno</th><th>Stav a průběh</th><th>Účtování</th><th>Akce</th></tr></thead>
+    <thead><tr><th>Číslo</th><th>Tréninková sada</th><th>Odesláno</th><th>Stav a průběh</th><th>Účtování</th><th>Akce</th></tr></thead>
     <tbody>
     <?php foreach ($trainings as $training): ?>
     <?php

@@ -587,7 +587,7 @@ renderHeader('Zpráva o pokroku');
                     <tr>
                         <th>#</th>
                         <th>Datum</th>
-                        <th>Sada</th>
+                        <th>Tréninková sada</th>
                         <th>Zdroj</th>
                         <th>Místo</th>
                     </tr>

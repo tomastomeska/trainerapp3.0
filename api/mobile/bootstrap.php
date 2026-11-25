@@ -89,6 +89,12 @@ function mobileRequireCoach(): array
 
     $pdo->prepare('UPDATE mobile_api_tokens SET last_used_at = NOW() WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= DATE_SUB(NOW(), INTERVAL 15 MINUTE))')
         ->execute([(int)$coach['token_id']]);
+    try {
+        $pdo->prepare('UPDATE coaches SET last_activity_at = NOW() WHERE id = ? AND (last_activity_at IS NULL OR last_activity_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE))')
+            ->execute([(int)$coach['id']]);
+    } catch (Throwable $e) {
+        error_log('Coach last activity tracking failed: ' . get_class($e));
+    }
 
     return [
         'token_id' => (int)$coach['token_id'],
@@ -171,6 +177,12 @@ function mobileRequireAthlete(): array
 
     $pdo->prepare('UPDATE mobile_api_tokens SET last_used_at = NOW() WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= DATE_SUB(NOW(), INTERVAL 15 MINUTE))')
         ->execute([(int)$athlete['token_id']]);
+    try {
+        $pdo->prepare('UPDATE athletes SET last_activity_at = NOW() WHERE id = ? AND (last_activity_at IS NULL OR last_activity_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE))')
+            ->execute([(int)$athlete['id']]);
+    } catch (Throwable $e) {
+        error_log('Athlete last activity tracking failed: ' . get_class($e));
+    }
 
     $name = trim((string)$athlete['first_name'] . ' ' . (string)$athlete['last_name']);
 

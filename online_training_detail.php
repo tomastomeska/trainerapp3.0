@@ -533,7 +533,7 @@ $isSubscriptionBilling = $training['billing_type'] === 'subscription' || ($isCoa
 <section class="card border-warning shadow-sm mb-4 online-draft-step">
 <div class="card-body">
 <h5><span class="online-draft-step__number">2</span>Sestavte trénink</h5>
-<p class="text-muted">Cviky ze zvolené sady už jsou v tréninku. Přidejte další cviky a případně upravte jejich pořadí.</p>
+<p class="text-muted">Cviky ze zvolené tréninkové sady už jsou v tréninku. Přidejte další cviky a případně upravte jejich pořadí.</p>
 <div class="online-builder-grid">
 <?php if ($availableExercises): ?>
 <form method="post" class="online-builder-panel">

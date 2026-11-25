@@ -37,7 +37,7 @@ $subject = 'Tréninkový záznam – ' . $session['set_name'] . ' – ' . format
 $body = "Ahoj {$session['first_name']},\n\n";
 $body .= "posílám ti záznam z našeho tréninku.\n\n";
 $body .= "Datum: " . formatDateTime($session['completed_at']) . "\n";
-$body .= "Sada: " . $session['set_name'] . "\n";
+$body .= "Tréninková sada: " . $session['set_name'] . "\n";
 if ($session['location']) {
     $body .= "Místo: " . $session['location'] . "\n";
 }

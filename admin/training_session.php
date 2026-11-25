@@ -96,7 +96,7 @@ renderHeader('Aktivní trénink');
 </div>
 
 <?php if (empty($exercises)): ?>
-<div class="alert alert-warning">Sada neobsahuje žádné cviky.</div>
+<div class="alert alert-warning">Tréninková sada neobsahuje žádné cviky.</div>
 <?php else: ?>
 
 <!-- Cviky -->

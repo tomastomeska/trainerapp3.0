@@ -1,5 +1,5 @@
 <?php
-// training_paired_start.php – Výběr sportovců a sad pro párový trénink
+// training_paired_start.php – Výběr sportovců a tréninkových sad pro párový trénink
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/header.php';
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (count($pairs) < 2) {
-        $errors[] = 'Vyberte alespoň dva sportovce a každému přiřaďte sadu.';
+        $errors[] = 'Vyberte alespoň dva sportovce a každému přiřaďte tréninkovou sadu.';
     }
 
     // Nesmí být duplicitní sportovec
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Ověř vlastnictví každého sportovce + sady, zkontroluj nedokončené tréninky
+    // Ověř vlastnictví každého sportovce + tréninkové sady, zkontroluj nedokončené tréninky
     if (empty($errors)) {
         foreach ($pairs as $pair) {
             $stmt = $pdo->prepare('SELECT id, online_only FROM athletes WHERE id = ? AND coach_id = ?');
@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare($setCheckSql);
             $stmt->execute([$pair['set_id'], $coachId]);
             if (!$stmt->fetch()) {
-                $errors[] = 'Sada nenalezena nebo je archivovaná.';
+                $errors[] = 'Tréninková sada nenalezena nebo je archivovaná.';
                 break;
             }
 
@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Načtení sportovců a sad pro formulář
+// Načtení sportovců a tréninkových sad pro formulář
 $stmtA = $pdo->prepare(
     'SELECT id, first_name, last_name FROM athletes WHERE coach_id = ? AND online_only = 0 ORDER BY first_name, last_name'
 );
@@ -170,17 +170,17 @@ renderHeader('Párový trénink', false, true);
 <?php elseif (empty($sets)): ?>
 <div class="alert alert-warning">
     <i class="fas fa-exclamation-triangle me-2"></i>
-    Nejprve vytvořte alespoň jednu <a href="<?= BASE_URL ?>/sady.php" class="alert-link">sadu</a> s cviky.
+    Nejprve vytvořte alespoň jednu <a href="<?= BASE_URL ?>/sady.php" class="alert-link">tréninkovou sadu</a> s cviky.
 </div>
 <?php else: ?>
 
 <div class="card border-0 shadow-sm">
     <div class="card-header bg-dark text-white fw-semibold">
-        <i class="fas fa-users me-2 text-warning"></i>Výběr sportovců a sad
+        <i class="fas fa-users me-2 text-warning"></i>Výběr sportovců a tréninkových sad
     </div>
     <div class="card-body">
         <p class="text-muted small mb-4">
-            Každému sportovci přiřaďte sadu. Sady mohou být stejné nebo různé.
+            Každému sportovci přiřaďte tréninkovou sadu. Tréninkové sady mohou být stejné nebo různé.
             Minimálně 2 sportovci, maximálně 4.
         </p>
 
@@ -209,9 +209,9 @@ renderHeader('Párový trénink', false, true);
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-semibold mb-1">Sada</label>
+                                    <label class="form-label small fw-semibold mb-1">Tréninková sada</label>
                                     <select name="set_ids[]" class="form-select" required>
-                                        <option value="">— Vyberte sadu —</option>
+                                        <option value="">— Vyberte tréninkovou sadu —</option>
                                         <?php foreach ($sets as $s): ?>
                                         <option value="<?= $s['id'] ?>">
                                             <?= !empty($s['is_global']) ? 'Globální: ' : '' ?><?= h($s['name']) ?><?= !empty($s['description']) ? ' - ' . h($s['description']) : '' ?>
@@ -245,9 +245,9 @@ renderHeader('Párový trénink', false, true);
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-semibold mb-1">Sada</label>
+                                    <label class="form-label small fw-semibold mb-1">Tréninková sada</label>
                                     <select name="set_ids[]" class="form-select" required>
-                                        <option value="">— Vyberte sadu —</option>
+                                        <option value="">— Vyberte tréninkovou sadu —</option>
                                         <?php foreach ($sets as $s): ?>
                                         <option value="<?= $s['id'] ?>">
                                             <?= h($s['name']) ?>
@@ -296,7 +296,7 @@ renderHeader('Párový trénink', false, true);
         <?php endforeach; ?>
     `;
     const setOptions = `
-        <option value="">— Vyberte sadu —</option>
+        <option value="">— Vyberte tréninkovou sadu —</option>
         <?php foreach ($sets as $s): ?>
         <option value="<?= $s['id'] ?>"><?= !empty($s['is_global']) ? 'Globální: ' : '' ?><?= h($s['name']) ?><?= !empty($s['description']) ? ' - ' . h($s['description']) : '' ?> (<?= $s['exercise_count'] ?> <?= $s['exercise_count'] === 1 ? 'cvik' : ($s['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)</option>
         <?php endforeach; ?>
@@ -334,7 +334,7 @@ renderHeader('Párový trénink', false, true);
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold mb-1">Sada</label>
+                            <label class="form-label small fw-semibold mb-1">Tréninková sada</label>
                             <select name="set_ids[]" class="form-select" required>
                                 ${setOptions}
                             </select>

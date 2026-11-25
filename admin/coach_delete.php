@@ -115,7 +115,7 @@ renderAdminHeader('Smazat trenéra');
             <div class="col-6 col-md-4 col-lg-2">
                 <div class="border rounded p-3 text-center">
                     <div class="fs-3 fw-bold text-muted"><?= $s['workout_sets'] ?></div>
-                    <div class="small text-muted">Sad</div>
+                    <div class="small text-muted">Tréninkových sad</div>
                 </div>
             </div>
             <div class="col-6 col-md-4 col-lg-2">

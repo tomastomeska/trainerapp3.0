@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $notes = trim((string)($_POST['notes'] ?? ''));
 
     if ($workoutSetId <= 0) {
-        $errors[] = 'Vyberte sadu.';
+        $errors[] = 'Vyberte tréninkovou sadu.';
     }
     if ($trainedAt === '') {
         $errors[] = 'Zadejte datum tréninku.';
@@ -104,12 +104,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmtSetCheck = $pdo->prepare($setCheckSql);
     $stmtSetCheck->execute([$workoutSetId, $coachId]);
     if (!$stmtSetCheck->fetch(PDO::FETCH_ASSOC)) {
-        $errors[] = 'Vybraná sada nepatří pod váš profil nebo je archivovaná.';
+        $errors[] = 'Vybraná tréninková sada nepatří pod váš profil nebo je archivovaná.';
     }
 
     $exerciseOrders = array_map('intval', (array)($_POST['exercise_order'] ?? []));
     if (empty($exerciseOrders)) {
-        $errors[] = 'Vybraná sada neobsahuje žádné cviky.';
+        $errors[] = 'Vybraná tréninková sada neobsahuje žádné cviky.';
     } else {
         $validOrders = array_map(
             static fn(array $item): int => (int)$item['exercise_order'],
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         sort($exerciseOrders);
         sort($validOrders);
         if ($exerciseOrders !== $validOrders || count($exerciseOrders) !== count(array_unique($exerciseOrders))) {
-            $errors[] = 'Seznam cviků neodpovídá vybrané sadě.';
+            $errors[] = 'Seznam cviků neodpovídá vybrané tréninkové sadě.';
         }
     }
 
@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sessionExercisesByOrder[(int)$sessionExercise['exercise_order']] = $sessionExercise;
                 }
 
-                // Zjistit sport_type z prvního cviku v sadě
+                // Zjistit sport_type z prvního cviku v tréninkové sadě
                 $stmtSportType = $pdo->prepare(
                     'SELECT e.sport_type FROM workout_set_exercises wse
                      LEFT JOIN exercises e ON e.id = wse.exercise_id
@@ -460,8 +460,8 @@ renderHeader('Přidat minulý trénink');
 
 <?php if (empty($workoutSets)): ?>
 <div class="alert alert-warning">
-    Nemáte žádné sady. Nejdříve vytvořte sadu v sekci
-    <a href="<?= BASE_URL ?>/sady.php" class="alert-link">Sady</a>.
+    Nemáte žádné tréninkové sady. Nejdříve vytvořte tréninkovou sadu v sekci
+    <a href="<?= BASE_URL ?>/sady.php" class="alert-link">Tréninkové sady</a>.
 </div>
 <?php else: ?>
 <form method="post" id="manualTrainingForm">
@@ -470,16 +470,16 @@ renderHeader('Přidat minulý trénink');
 
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-dark text-white fw-semibold">
-            <i class="fas fa-layer-group me-2"></i>Sada a datum
+            <i class="fas fa-layer-group me-2"></i>Tréninková sada a datum
         </div>
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label fw-semibold">Sada</label>
+                    <label class="form-label fw-semibold">Tréninková sada</label>
                     <select class="form-select" name="workout_set_id" id="setSelect" required>
-                        <option value="">— Vyberte sadu —</option>
+                        <option value="">— Vyberte tréninkovou sadu —</option>
                         <?php foreach ($workoutSets as $ws): ?>
-                        <option value="<?= (int)$ws['id'] ?>"><?= !empty($ws['is_global']) ? 'Globální: ' : '' ?><?= h($ws['name']) ?><?= !empty($ws['description']) ? ' - ' . h($ws['description']) : '' ?></option>
+                        <option value="<?= (int)$ws['id'] ?>"><?= !empty($ws['is_global']) ? 'Globální: ' : '' ?><?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?><?= !empty($ws['description']) ? ' - ' . h($ws['description']) : '' ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -571,7 +571,7 @@ function renderSetExercises(setId) {
     const exercises = setExercisesMap[String(setId)] || [];
 
     if (!exercises.length) {
-        section.innerHTML = '<div class="alert alert-warning">Vybraná sada neobsahuje žádné cviky.</div>';
+        section.innerHTML = '<div class="alert alert-warning">Vybraná tréninková sada neobsahuje žádné cviky.</div>';
         section.style.display = '';
         submitRow.style.display = 'none';
         return;

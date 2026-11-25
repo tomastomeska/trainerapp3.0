@@ -225,7 +225,7 @@ renderAthleteHeader('Návod pro sportovce', false, true);
 <div class="card border-0 shadow-sm mb-4" id="athlete-online-training">
     <div class="card-header fw-semibold"><i class="fas fa-laptop me-2 text-warning"></i>Online tréninky</div>
     <div class="card-body">
-        <p>Trenér může odesílat nové sady během platného a uhrazeného časového předplatného. Jeho stav a datum konce najdete na dashboardu; 15 dní před koncem se zobrazí upozornění. Výzva k úhradě je v sekci Platby. Již obdržené tréninky můžete dokončit i po skončení předplatného.</p>
+        <p>Trenér může odesílat nové tréninkové sady během platného a uhrazeného časového předplatného. Jeho stav a datum konce najdete na dashboardu; 15 dní před koncem se zobrazí upozornění. Výzva k úhradě je v sekci Platby. Již obdržené tréninky můžete dokončit i po skončení předplatného.</p>
         <ol>
             <li>Na dashboardu nebo v Online trénincích otevřete nový trénink od trenéra.</li>
             <li>Nejdříve klikněte na Zahájit online trénink. Teprve potom můžete zapisovat váhu a opakování.</li>

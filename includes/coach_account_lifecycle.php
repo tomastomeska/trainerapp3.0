@@ -109,7 +109,7 @@ function coachAccountBuildSqlBackup(PDO $pdo, int $coachId): array
             "SELECT * FROM workout_set_exercises WHERE workout_set_id IN ({$placeholders})"
         );
         $setExerciseStmt->execute($setIds);
-        $lines[] = '-- Cviky v sadách';
+        $lines[] = '-- Cviky v tréninkových sadách';
         coachAccountExportRows($pdo, 'workout_set_exercises', $setExerciseStmt->fetchAll(PDO::FETCH_ASSOC), $lines);
     }
 

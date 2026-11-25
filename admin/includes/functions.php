@@ -137,7 +137,7 @@ function getSeriesForSessionExercise(int $sessionId, int $sessionExerciseId): ar
     return $stmt->fetchAll();
 }
 
-// Vrátí celý obsah sady (cviky seřazené)
+// Vrátí celý obsah tréninkové sady (cviky seřazené)
 function getWorkoutSetExercises(int $setId): array {
     $pdo  = getDB();
     $stmt = $pdo->prepare(
@@ -220,7 +220,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
         }
     }
 
-    // Starší data bez snapshotu: doplň cviky, které už nejsou v sadě, ale mají série.
+    // Starší data bez snapshotu: doplň cviky, které už nejsou v tréninkové sadě, ale mají série.
     $fromSeries = $pdo->prepare(
         'SELECT DISTINCT ss.exercise_id, e.name AS exercise_name, e.sport_type, e.is_timed
          FROM session_series ss

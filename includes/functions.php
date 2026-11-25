@@ -3562,6 +3562,25 @@ if (!function_exists('formatDateTime')) {
     }
 }
 
+if (!function_exists('formatLastActivityBadge')) {
+    /**
+     * HTML s informaci o posledni aktivite uzivatele.
+     * Aktivita mladsi nez 10 minut se zobrazi jako "Online".
+     */
+    function formatLastActivityBadge(?string $lastActivityAt, string $prefix = ''): string {
+        $prefixHtml = $prefix !== '' ? htmlspecialchars($prefix, ENT_QUOTES, 'UTF-8') . ' ' : '';
+        $lastActivityAt = trim((string)$lastActivityAt);
+        $ts = $lastActivityAt !== '' ? strtotime($lastActivityAt) : false;
+        if ($ts === false) {
+            return '<span class="text-muted">' . $prefixHtml . '–</span>';
+        }
+        if (time() - $ts <= 600) {
+            return '<span class="badge bg-success"><i class="fas fa-circle me-1" style="font-size:.5rem"></i>Online</span>';
+        }
+        return '<span class="text-muted">' . $prefixHtml . htmlspecialchars(date('d.m.Y H:i', $ts), ENT_QUOTES, 'UTF-8') . '</span>';
+    }
+}
+
 if (!function_exists('ibanToNumericString')) {
   function ibanToNumericString(string $iban): string {
     $rearranged = substr($iban, 4) . substr($iban, 0, 4);
@@ -3854,7 +3873,7 @@ function trainingElapsedCentiseconds(?string $startedAt): int {
     return max(0, (int)floor((microtime(true) - $startedAtTimestamp) * 100));
 }
 
-// Vrátí celý obsah sady (cviky seřazené)
+// Vrátí celý obsah tréninkové sady (cviky seřazené)
 function getWorkoutSetExercises(int $setId): array {
     $pdo  = getDB();
     $stmt = $pdo->prepare(
@@ -4042,7 +4061,7 @@ function getSessionExercises(int $sessionId, int $setId): array {
         }
     }
 
-    // Starší data bez snapshotu: doplň cviky, které už nejsou v sadě, ale mají série.
+    // Starší data bez snapshotu: doplň cviky, které už nejsou v tréninkové sadě, ale mají série.
     $fromSeries = $pdo->prepare(
         'SELECT DISTINCT ss.exercise_id, e.name AS exercise_name, e.sport_type, e.is_timed
          FROM session_series ss

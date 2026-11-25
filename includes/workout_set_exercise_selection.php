@@ -40,7 +40,7 @@ function workoutSetExerciseRowsFromInput(
 ): array {
     $rowCount = max(count($exerciseIds), count($catalogExerciseIds), count($existingNamedItemIds));
     if ($rowCount < 1 || $rowCount > 100) {
-        throw new InvalidArgumentException('Přidejte alespoň jeden cvik. Sada může obsahovat nejvýše 100 položek.');
+        throw new InvalidArgumentException('Přidejte alespoň jeden cvik. Tréninková sada může obsahovat nejvýše 100 položek.');
     }
 
     $legacyIds = [];
@@ -54,7 +54,7 @@ function workoutSetExerciseRowsFromInput(
         }
     }
     if (count($legacyIds) !== count(array_unique($legacyIds))) {
-        throw new InvalidArgumentException('Stejný cvik může být v sadě pouze jednou.');
+        throw new InvalidArgumentException('Stejný cvik může být v tréninkové sadě pouze jednou.');
     }
     if ($legacyIds) {
         $placeholders = implode(',', array_fill(0, count($legacyIds), '?'));
@@ -72,7 +72,7 @@ function workoutSetExerciseRowsFromInput(
             array_filter($rows, static fn(array $row): bool => in_array($row['sport_type'], ['run_outdoor', 'run_treadmill'], true))
         );
         if ($runIds && $rowCount > 1) {
-            throw new InvalidArgumentException('Běh (venku i na páse) může být v sadě pouze jako samostatný cvik.');
+            throw new InvalidArgumentException('Běh (venku i na páse) může být v tréninkové sadě pouze jako samostatný cvik.');
         }
     }
 
@@ -82,13 +82,13 @@ function workoutSetExerciseRowsFromInput(
         $value = trim((string)$value);
         if ($value !== '') {
             if (!ctype_digit($value) || (int)$value <= 0 || $setId <= 0) {
-                throw new InvalidArgumentException('Uložená položka sady není platná.');
+                throw new InvalidArgumentException('Uložená položka tréninkové sady není platná.');
             }
             $namedIds[] = (int)$value;
         }
     }
     if (count($namedIds) !== count(array_unique($namedIds))) {
-        throw new InvalidArgumentException('Stejná položka sady byla vybrána vícekrát.');
+        throw new InvalidArgumentException('Stejná položka tréninkové sady byla vybrána vícekrát.');
     }
     if ($namedIds) {
         $placeholders = implode(',', array_fill(0, count($namedIds), '?'));
@@ -101,7 +101,7 @@ function workoutSetExerciseRowsFromInput(
             $existingNames[(int)$item['id']] = trim((string)$item['exercise_name_snapshot']);
         }
         if (count($existingNames) !== count($namedIds)) {
-            throw new InvalidArgumentException('Jedna nebo více názvových položek již v sadě není.');
+            throw new InvalidArgumentException('Jedna nebo více názvových položek již v tréninkové sadě není.');
         }
     }
 
@@ -131,7 +131,7 @@ function workoutSetExerciseRowsFromInput(
             $output[] = ['exercise_id' => null, 'exercise_name_snapshot' => $existingNames[$namedItemId]];
         }
         if (isset($seen[$key])) {
-            throw new InvalidArgumentException('Stejnou položku nelze do sady přidat vícekrát.');
+            throw new InvalidArgumentException('Stejnou položku nelze do tréninkové sady přidat vícekrát.');
         }
         $seen[$key] = true;
     }

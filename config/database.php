@@ -463,7 +463,7 @@ function ensureSchemaUpgrades(PDO $pdo): void {
         $pdo->exec('ALTER TABLE training_sessions ADD COLUMN deleted_by_coach_id INT NULL AFTER deleted_by_coach_at');
     }
 
-    // Snapshot cviků v konkrétní session (historie nezávislá na editaci sady)
+    // Snapshot cviků v konkrétní session (historie nezávislá na editaci tréninkové sady)
     $pdo->exec(" 
         CREATE TABLE IF NOT EXISTS `training_session_exercises` (
             `id`             INT AUTO_INCREMENT PRIMARY KEY,
@@ -549,6 +549,12 @@ function ensureSchemaUpgrades(PDO $pdo): void {
         $pdo->exec('ALTER TABLE athletes ADD COLUMN last_login DATETIME NULL AFTER force_password_change');
     }
 
+    // Posledni aktivita sportovce (last_login se diky 30dennimu prihlaseni nemeni pri kazde navsteve)
+    $stmtAthleteLastActivity = $pdo->query("SHOW COLUMNS FROM athletes LIKE 'last_activity_at'");
+    if (!$stmtAthleteLastActivity->fetch()) {
+        $pdo->exec('ALTER TABLE athletes ADD COLUMN last_activity_at DATETIME NULL AFTER last_login');
+    }
+
     $stmtAthleteSpecialTraining = $pdo->query("SHOW COLUMNS FROM athletes LIKE 'special_training_enabled'");
     if (!$stmtAthleteSpecialTraining->fetch()) {
         $pdo->exec('ALTER TABLE athletes ADD COLUMN special_training_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER login_enabled');
@@ -613,6 +619,12 @@ function ensureSchemaUpgrades(PDO $pdo): void {
     $stmtLogin = $pdo->query("SHOW COLUMNS FROM coaches LIKE 'last_login'");
     if (!$stmtLogin->fetch()) {
         $pdo->exec('ALTER TABLE coaches ADD COLUMN last_login DATETIME NULL');
+    }
+
+    // Posledni aktivita trenera (last_login se diky 30dennimu prihlaseni nemeni pri kazde navsteve)
+    $stmtCoachLastActivity = $pdo->query("SHOW COLUMNS FROM coaches LIKE 'last_activity_at'");
+    if (!$stmtCoachLastActivity->fetch()) {
+        $pdo->exec('ALTER TABLE coaches ADD COLUMN last_activity_at DATETIME NULL AFTER last_login');
     }
 
     // Vynuceni zmeny hesla trenera po prvnim prihlaseni

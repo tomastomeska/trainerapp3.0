@@ -211,7 +211,7 @@ renderHeader('Párový trénink', false, true);
 
         <!-- Cviky -->
         <?php if (empty($sd['exercises'])): ?>
-        <div class="alert alert-warning py-2">Sada neobsahuje žádné cviky.</div>
+        <div class="alert alert-warning py-2">Tréninková sada neobsahuje žádné cviky.</div>
         <?php else: ?>
 
         <div class="small text-muted mb-2">

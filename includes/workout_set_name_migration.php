@@ -33,8 +33,8 @@ function workoutSetNameMigrationMakeNullable(PDO $pdo, string $table, string $co
 function workoutSetNameMigrationMissingItems(PDO $pdo): array
 {
     $requiredColumns = [
-        ['workout_set_exercises', 'exercise_name_snapshot', 'Název cviku uložený v sadě'],
-        ['workout_set_exercises', 'exercise_id', 'Možnost uložit textovou položku v sadě'],
+        ['workout_set_exercises', 'exercise_name_snapshot', 'Název cviku uložený v tréninkové sadě'],
+        ['workout_set_exercises', 'exercise_id', 'Možnost uložit textovou položku v tréninkové sadě'],
         ['training_session_exercises', 'exercise_id', 'Možnost uložit textovou položku v tréninku'],
         ['session_series', 'exercise_id', 'Možnost uložit sérii textové položky'],
         ['session_series', 'training_session_exercise_id', 'Vazba série na položku tréninku'],

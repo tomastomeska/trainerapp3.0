@@ -216,7 +216,7 @@ $targetName = $target === 'coach' ? ($coachName !== '' ? $coachName : 'Trenér')
         border: none; background: #0d6efd; color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; white-space: nowrap;
     }
 </style>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=6">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=7">
 <?php if (!$sidebarChat): ?>
 </head>
 <body>

@@ -170,7 +170,7 @@ renderHeader('Můj profil');
     <div class="col-sm-6 col-xl-3">
         <div class="card border-0 shadow-sm text-center py-3">
             <div class="display-6 fw-bold text-warning"><?= $stats['sets'] ?></div>
-            <div class="text-muted">Sad</div>
+            <div class="text-muted">Tréninkových sad</div>
         </div>
     </div>
 </div>

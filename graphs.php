@@ -235,7 +235,7 @@ $improvement = $maxEver > 0 && $firstRow['max_weight'] > 0
                     <tr>
                         <th>#</th>
                         <th>Datum</th>
-                        <th>Sada</th>
+                        <th>Tréninková sada</th>
                         <th>Max váha (kg)</th>
                         <th>Max opak.</th>
                         <th>Počet sérií</th>
@@ -295,7 +295,7 @@ new Chart(document.getElementById('weightChart'), {
             legend: { display: false },
             tooltip: {
                 callbacks: {
-                    label: ctx => `${ctx.parsed.y.toFixed(1).replace('.',',')} kg  |  Sada: ${sady[ctx.dataIndex]}`
+                    label: ctx => `${ctx.parsed.y.toFixed(1).replace('.',',')} kg  |  Tréninková sada: ${sady[ctx.dataIndex]}`
                 }
             }
         },
@@ -392,7 +392,7 @@ $svgVolume = buildPrintSvg($chartData, 'total_volume', '', '#3b82f6');
                 <tr>
                     <th>#</th>
                     <th>Datum</th>
-                    <th>Sada</th>
+                    <th>Tréninková sada</th>
                     <th>Max váha (kg)</th>
                     <th>Max opak.</th>
                     <th>Sérií</th>
@@ -446,7 +446,7 @@ $bestPaceSec = !empty($paceValues) ? (int)min($paceValues) : 0;
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-striped table-bordered mb-0 align-middle text-center">
-                <thead class="table-light"><tr><th>#</th><th>Datum</th><th>Sada</th><th>Vzdálenost</th><th>Čas</th><th>Tempo</th></tr></thead>
+                <thead class="table-light"><tr><th>#</th><th>Datum</th><th>Tréninková sada</th><th>Vzdálenost</th><th>Čas</th><th>Tempo</th></tr></thead>
                 <tbody>
                 <?php foreach (array_reverse($chartData) as $i => $row): ?>
                     <?php $paceSec = (float)$row['pace_seconds']; ?>
@@ -508,7 +508,7 @@ $totalScore = array_sum(array_map(fn($r) => (int)$r['total_score'], $chartData))
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-striped table-bordered mb-0 align-middle text-center">
-                <thead class="table-light"><tr><th>#</th><th>Datum</th><th>Sada</th><th>Hřiště</th><th>Skóre</th><th>Par</th><th>Výsledek</th></tr></thead>
+                <thead class="table-light"><tr><th>#</th><th>Datum</th><th>Tréninková sada</th><th>Hřiště</th><th>Skóre</th><th>Par</th><th>Výsledek</th></tr></thead>
                 <tbody>
                 <?php foreach (array_reverse($chartData) as $i => $row): ?>
                     <tr>

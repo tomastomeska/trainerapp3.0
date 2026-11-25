@@ -195,7 +195,7 @@ $improvement = $maxEver > 0 && $firstRow['max_weight'] > 0
                     <tr>
                         <th>#</th>
                         <th>Datum</th>
-                        <th>Sada</th>
+                        <th>Tréninková sada</th>
                         <th>Max váha (kg)</th>
                         <th>Max opak.</th>
                         <th>Počet sérií</th>
@@ -255,7 +255,7 @@ new Chart(document.getElementById('weightChart'), {
             legend: { display: false },
             tooltip: {
                 callbacks: {
-                    label: ctx => `${ctx.parsed.y.toFixed(1).replace('.',',')} kg  |  Sada: ${sady[ctx.dataIndex]}`
+                    label: ctx => `${ctx.parsed.y.toFixed(1).replace('.',',')} kg  |  Tréninková sada: ${sady[ctx.dataIndex]}`
                 }
             }
         },
@@ -352,7 +352,7 @@ $svgVolume = buildPrintSvg($chartData, 'total_volume', '', '#3b82f6');
                 <tr>
                     <th>#</th>
                     <th>Datum</th>
-                    <th>Sada</th>
+                    <th>Tréninková sada</th>
                     <th>Max váha (kg)</th>
                     <th>Max opak.</th>
                     <th>Sérií</th>

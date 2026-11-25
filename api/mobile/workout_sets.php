@@ -23,17 +23,22 @@ function mobileWorkoutExerciseIds(array $input): array
     return $ids;
 }
 
+function mobileWorkoutSetDisplayName(string $name): string
+{
+    return $name === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $name;
+}
+
 function mobileSaveCoachWorkoutSet(PDO $pdo, int $coachId, string $name, array $exerciseIds, int $setId = 0): array
 {
     if ($name === '') {
-        return ['ok' => false, 'error' => 'Zadejte název sady.'];
+        return ['ok' => false, 'error' => 'Zadejte název tréninkové sady.'];
     }
     $namedItems = [];
     if ($setId > 0) {
         $owned = $pdo->prepare('SELECT id FROM workout_sets WHERE id = ? AND coach_id = ?');
         $owned->execute([$setId, $coachId]);
         if (!$owned->fetch()) {
-            return ['ok' => false, 'error' => 'Sada nenalezena.'];
+            return ['ok' => false, 'error' => 'Tréninková sada nenalezena.'];
         }
         $named = $pdo->prepare(
             'SELECT exercise_name_snapshot FROM workout_set_exercises
@@ -47,7 +52,7 @@ function mobileSaveCoachWorkoutSet(PDO $pdo, int $coachId, string $name, array $
         return ['ok' => false, 'error' => 'Přidejte alespoň jeden cvik.'];
     }
     if (count($exerciseIds) !== count(array_unique($exerciseIds))) {
-        return ['ok' => false, 'error' => 'Stejný cvik může být v sadě jen jednou.'];
+        return ['ok' => false, 'error' => 'Stejný cvik může být v tréninkové sadě jen jednou.'];
     }
     if ($exerciseIds) {
         $inClause = implode(',', array_fill(0, count($exerciseIds), '?'));
@@ -64,7 +69,7 @@ function mobileSaveCoachWorkoutSet(PDO $pdo, int $coachId, string $name, array $
         $runCheck = $pdo->prepare("SELECT COUNT(*) FROM exercises WHERE id IN ($inClause) AND sport_type IN ('run_outdoor', 'run_treadmill')");
         $runCheck->execute($exerciseIds);
         if ((int)$runCheck->fetchColumn() > 0 && (count($exerciseIds) + count($namedItems)) !== 1) {
-            return ['ok' => false, 'error' => 'Běh (venku i na páse) může být v sadě pouze jako samostatný cvik.'];
+            return ['ok' => false, 'error' => 'Běh (venku i na páse) může být v tréninkové sadě pouze jako samostatný cvik.'];
         }
     }
 
@@ -89,7 +94,7 @@ function mobileSaveCoachWorkoutSet(PDO $pdo, int $coachId, string $name, array $
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        return ['ok' => false, 'error' => 'Sadu se nepodařilo uložit.'];
+        return ['ok' => false, 'error' => 'Tréninkovou sadu se nepodařilo uložit.'];
     }
     return ['ok' => true, 'id' => $setId];
 }
@@ -138,7 +143,7 @@ if ($action === 'mine' || (string)($_GET['scope'] ?? '') === 'own') {
     foreach ($setRows as $row) {
         $sets[(int)$row['id']] = [
             'id' => (int)$row['id'],
-            'name' => (string)$row['name'],
+            'name' => mobileWorkoutSetDisplayName((string)$row['name']),
             'is_active' => (int)$row['is_active'] === 1,
             'exercises' => [],
         ];
@@ -183,7 +188,7 @@ $stmt->execute([$coach['id']]);
 mobileJson(['success' => true, 'workout_sets' => array_map(static function(array $row): array {
     return [
         'id' => (int)$row['id'],
-        'name' => (string)$row['name'],
+        'name' => mobileWorkoutSetDisplayName((string)$row['name']),
         'description' => (string)($row['description'] ?? ''),
         'is_active' => (bool)((int)$row['is_active']),
         'is_global' => (bool)((int)$row['is_global']),

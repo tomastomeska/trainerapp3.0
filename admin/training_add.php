@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $errors = [];
     if (!$athleteId)    $errors[] = 'Vyberte sportovce.';
-    if (!$workoutSetId) $errors[] = 'Vyberte sadu.';
+    if (!$workoutSetId) $errors[] = 'Vyberte tréninkovou sadu.';
     if (!$trainedAt)    $errors[] = 'Zadejte datum tréninku.';
 
     // Ověříme, že sportovec patří trenérovi (konzistence dat)
@@ -153,15 +153,15 @@ renderAdminHeader('Přidat retrospektivní trénink');
         </div>
     </div>
 
-    <!-- ── Krok 2: Sada ─────────────────────────────────────────────────────── -->
+    <!-- ── Krok 2: Tréninková sada ─────────────────────────────────────────────────────── -->
     <div class="card border-0 shadow-sm mb-4" id="setCard" style="display:none!important">
         <div class="card-header bg-dark text-white fw-semibold">
-            <i class="fas fa-layer-group me-2" style="color:#a78bfa"></i>Sada a datum
+            <i class="fas fa-layer-group me-2" style="color:#a78bfa"></i>Tréninková sada a datum
         </div>
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label fw-semibold">Sada</label>
+                    <label class="form-label fw-semibold">Tréninková sada</label>
                     <select class="form-select" id="setSelect" name="workout_set_id" required disabled>
                         <option value="">— Nejdříve vyberte sportovce —</option>
                     </select>
@@ -266,7 +266,7 @@ document.getElementById('athleteSelect').addEventListener('change', async functi
     if (!athleteId) return;
 
     const data = await apiFetch('sets&coach_id=' + coachId);
-    setSel.innerHTML = '<option value="">— Vyberte sadu —</option>';
+    setSel.innerHTML = '<option value="">— Vyberte tréninkovou sadu —</option>';
     data.forEach(s => {
         const opt = document.createElement('option');
         opt.value       = s.id;
@@ -290,7 +290,7 @@ document.getElementById('setSelect').addEventListener('change', async function (
 
     const exercises = await apiFetch('exercises&set_id=' + setId);
     if (!exercises.length) {
-        seriesSec.innerHTML = '<div class="alert alert-warning">Sada neobsahuje žádné cviky.</div>';
+        seriesSec.innerHTML = '<div class="alert alert-warning">Tréninková sada neobsahuje žádné cviky.</div>';
         show(seriesSec);
         return;
     }

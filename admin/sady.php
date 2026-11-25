@@ -9,7 +9,7 @@ $coachId = getCurrentCoachId();
 $pdo     = getDB();
 $error   = null;
 
-// Smazání sady
+// Smazání tréninkové sady
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
         $error = 'Neplatný bezpečnostní token.';
@@ -21,18 +21,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
             $stmt2 = $pdo->prepare('SELECT COUNT(*) FROM training_sessions WHERE workout_set_id = ?');
             $stmt2->execute([$setId]);
             if ((int)$stmt2->fetchColumn() > 0) {
-                $error = 'Tuto sadu nelze smazat – byla již použita v tréninku.';
+                $error = 'Tuto tréninkovou sadu nelze smazat – byla již použita v tréninku.';
             } else {
                 $pdo->prepare('DELETE FROM workout_sets WHERE id = ? AND coach_id = ?')
                     ->execute([$setId, $coachId]);
-                flash('success', 'Sada byla smazána.');
+                flash('success', 'Tréninková sada byla smazána.');
                 redirect(BASE_URL . '/sady.php');
             }
         }
     }
 }
 
-// Načtení sad s cviky
+// Načtení tréninkových sad s cviky
 $stmt = $pdo->prepare(
     'SELECT ws.*,
             COUNT(wse.id) AS exercise_count,
@@ -63,14 +63,14 @@ foreach ($exercises as $ex) {
     );
 }
 
-renderHeader('Sady');
+renderHeader('Tréninkové sady');
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="mb-0"><i class="fas fa-layer-group me-2 text-warning"></i>Sady</h2>
+    <h2 class="mb-0"><i class="fas fa-layer-group me-2 text-warning"></i>Tréninkové sady</h2>
     <?php if (!empty($exercises)): ?>
     <button class="btn btn-warning btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addSetModal">
-        <i class="fas fa-plus me-1"></i>Nová sada
+        <i class="fas fa-plus me-1"></i>Nová tréninková sada
     </button>
     <?php endif; ?>
 </div>
@@ -83,7 +83,7 @@ renderHeader('Sady');
 <div class="alert alert-warning">
     <i class="fas fa-exclamation-triangle me-2"></i>
     Nejprve přidejte <a href="<?= BASE_URL ?>/exercises.php" class="alert-link">cviky</a>,
-    pak teprve můžete vytvářet sady.
+    pak teprve můžete vytvářet tréninkové sady.
 </div>
 <?php endif; ?>
 
@@ -91,11 +91,11 @@ renderHeader('Sady');
 <div class="card border-0 shadow-sm">
     <div class="card-body text-center py-5">
         <div class="display-3 text-muted mb-3">📋</div>
-        <h4 class="text-muted">Zatím žádné sady</h4>
-        <p class="text-muted">Sada je tréninkový plán – pojmenovaná skupinka cviků.</p>
+        <h4 class="text-muted">Zatím žádné tréninkové sady</h4>
+        <p class="text-muted">Tréninková sada je pojmenovaná skupina cviků pro trénink.</p>
         <?php if (!empty($exercises)): ?>
         <button class="btn btn-warning fw-bold" data-bs-toggle="modal" data-bs-target="#addSetModal">
-            <i class="fas fa-plus me-1"></i>Vytvořit první sadu
+            <i class="fas fa-plus me-1"></i>Vytvořit první tréninkovou sadu
         </button>
         <?php endif; ?>
     </div>
@@ -103,10 +103,11 @@ renderHeader('Sady');
 <?php else: ?>
 <div class="row g-3">
     <?php foreach ($sets as $ws): ?>
+    <?php $displaySetName = $ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']; ?>
     <div class="col-md-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-                <span class="fw-bold"><i class="fas fa-layer-group me-2 text-warning"></i><?= h($ws['name']) ?></span>
+                <span class="fw-bold"><i class="fas fa-layer-group me-2 text-warning"></i><?= h($displaySetName) ?></span>
                 <span class="badge bg-secondary"><?= $ws['exercise_count'] ?> cvik<?= $ws['exercise_count'] != 1 ? ($ws['exercise_count'] < 5 ? 'y' : 'ů') : '' ?></span>
             </div>
             <div class="card-body">
@@ -141,7 +142,7 @@ renderHeader('Sady');
                 </a>
                 <?php if ($ws['session_count'] == 0): ?>
                 <form method="post" class="d-inline flex-fill"
-                      onsubmit="return confirm('Smazat sadu \'<?= h(addslashes($ws['name'])) ?>\'?')">
+                      onsubmit="return confirm('Smazat tréninkovou sadu \'<?= h(addslashes($displaySetName)) ?>\'?')">
                     <?= csrfField() ?>
                     <input type="hidden" name="action" value="delete">
                     <input type="hidden" name="set_id" value="<?= $ws['id'] ?>">
@@ -151,7 +152,7 @@ renderHeader('Sady');
                 </form>
                 <?php else: ?>
                 <button class="btn btn-outline-secondary btn-sm flex-fill" disabled
-                        title="Nelze smazat – sada byla použita v tréninku">
+                        title="Nelze smazat – tréninková sada byla použita v tréninku">
                     <i class="fas fa-lock me-1"></i>Smazat
                 </button>
                 <?php endif; ?>
@@ -162,7 +163,7 @@ renderHeader('Sady');
 </div>
 <?php endif; ?>
 
-<!-- Modal: Přidat sadu -->
+<!-- Modal: Přidat tréninkovou sadu -->
 <?php if (!empty($exercises)): ?>
 <div class="modal fade" id="addSetModal" tabindex="-1">
     <div class="modal-dialog">
@@ -170,17 +171,17 @@ renderHeader('Sady');
             <form method="post" action="<?= BASE_URL ?>/sada_add.php" novalidate>
                 <?= csrfField() ?>
                 <div class="modal-header bg-dark text-white">
-                    <h5 class="modal-title"><i class="fas fa-plus me-2 text-warning"></i>Nová sada</h5>
+                    <h5 class="modal-title"><i class="fas fa-plus me-2 text-warning"></i>Nová tréninková sada</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Název sady <span class="text-danger">*</span></label>
+                        <label class="form-label fw-semibold">Název tréninkové sady <span class="text-danger">*</span></label>
                         <input type="text" name="name" class="form-control"
-                               placeholder="např. Sada A, Push Day, Horní tělo..." required>
+                               placeholder="např. Začátečník A, Push Day, Horní tělo..." required>
                     </div>
                     <div class="mb-2">
-                        <label class="form-label fw-semibold">Cviky v sadě</label>
+                        <label class="form-label fw-semibold">Cviky v tréninkové sadě</label>
                         <p class="text-muted small mb-2">Přidejte cviky v pořadí, v jakém se budou cvičit.</p>
                     </div>
                     <div id="exercise-slots">
@@ -208,7 +209,7 @@ renderHeader('Sady');
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Zrušit</button>
                     <button type="submit" class="btn btn-warning fw-bold">
-                        <i class="fas fa-save me-1"></i>Vytvořit sadu
+                        <i class="fas fa-save me-1"></i>Vytvořit tréninkovou sadu
                     </button>
                 </div>
             </form>

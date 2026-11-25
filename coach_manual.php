@@ -80,7 +80,7 @@ renderHeader('Návod pro trenéry', false, true);
         <li>nová práce se <strong>zdravotním dotazníkem sportovce</strong> v dashboardu, detailu sportovce i během tréninku,</li>
         <li>moduly <strong>Events</strong> a <strong>MyCoach</strong> jsou řízené per-účtem (odemčeno/uzamčeno),</li>
         <li><strong>Apple CalDAV push</strong> + stažení Apple profilu <strong>.mobileconfig</strong>,</li>
-        <li>u sad je dostupná <strong>archivace</strong> (aktivní/archiv/vše),</li>
+        <li>u tréninkových sad je dostupná <strong>archivace</strong> (aktivní/archiv/vše),</li>
         <li>videa: nahrávání až <strong>1 GB na soubor</strong>, složky a sdílení po sportovcích,</li>
         <li>Events obsah je centrálně spravovaný v administraci (eventy, záložky, média, formuláře, CSV importy).</li>
     </ul>
@@ -112,7 +112,7 @@ renderHeader('Návod pro trenéry', false, true);
             <div class="col-12 col-md-6"><i class="fas fa-users me-2 text-muted"></i><strong>Sportovci:</strong> detail, historie, akce účtu</div>
             <div class="col-12 col-md-6"><i class="fas fa-heart-pulse me-2 text-muted"></i><strong>Z. dotazník:</strong> zdravotní stav sportovce, upozornění a nové změny</div>
             <div class="col-12 col-md-6"><i class="fas fa-list me-2 text-muted"></i><strong>Cviky:</strong> vlastní knihovna cviků</div>
-            <div class="col-12 col-md-6"><i class="fas fa-layer-group me-2 text-muted"></i><strong>Sady:</strong> aktivní/archiv/vše, editace struktury</div>
+            <div class="col-12 col-md-6"><i class="fas fa-layer-group me-2 text-muted"></i><strong>Tréninkové sady:</strong> aktivní/archiv/vše, editace struktury</div>
             <div class="col-12 col-md-6"><i class="fas fa-laptop me-2 text-muted"></i><strong>Online tréninky:</strong> samostatné tréninky, média, výsledky a účtování</div>
             <div class="col-12 col-md-6"><i class="fas fa-calendar-alt me-2 text-muted"></i><strong>Kalendář:</strong> plánování, schvalování, Apple sync</div>
             <div class="col-12 col-md-6"><i class="fas fa-wallet me-2 text-muted"></i><strong>Platby:</strong> výzvy, stav úhrad, účtenky</div>
@@ -136,7 +136,7 @@ renderHeader('Návod pro trenéry', false, true);
         <ol class="mb-0">
             <li>Otevřete Profil a zkontrolujte vlastní údaje a heslo.</li>
             <li>V Cvicích připravte nebo upravte cviky, které budete používat.</li>
-            <li>V Sadách vytvořte minimálně 1 sadu pro začínajícího sportovce.</li>
+            <li>V Tréninkových sadách vytvořte minimálně 1 tréninkovou sadu pro začínajícího sportovce.</li>
             <li>V Sportovci založte nového sportovce.</li>
             <li>Po založení zkontrolujte, zda sportovec vyplnil zdravotní dotazník.</li>
             <li>V detailu sportovce spusťte první trénink nebo vložte minulý trénink.</li>
@@ -223,41 +223,41 @@ renderHeader('Návod pro trenéry', false, true);
             <li>V seznamu cviků najděte položku.</li>
             <li>Klikněte na Upravit nebo Smazat.</li>
             <li>Pokud mažete, potvrďte dialog.</li>
-            <li>Po úpravě ověřte, že se název/fotka správně zobrazuje i v sadách.</li>
+            <li>Po úpravě ověřte, že se název/fotka správně zobrazuje i v tréninkových sadách.</li>
         </ol>
     </div>
 </div>
 
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header fw-semibold"><i class="fas fa-layer-group me-2 text-warning"></i>4) Sady: kompletní postup vytvoření</div>
+    <div class="card-header fw-semibold"><i class="fas fa-layer-group me-2 text-warning"></i>4) Tréninkové sady: kompletní postup vytvoření</div>
     <div class="card-body">
-        <h6 class="fw-bold">Jak vytvořit novou sadu krok za krokem</h6>
+        <h6 class="fw-bold">Jak vytvořit novou tréninkovou sadu krok za krokem</h6>
         <ol>
-            <li>V menu otevřete Sady.</li>
-            <li>Klikněte na Přidat sadu.</li>
-            <li>Zadejte název sady (např. Začátečník A, Redukce, Síla).</li>
-            <li>Postupně přidávejte cviky do sady.</li>
+            <li>V menu otevřete Tréninkové sady.</li>
+            <li>Klikněte na Přidat tréninkovou sadu.</li>
+            <li>Zadejte název tréninkové sady (např. Začátečník A, Redukce, Síla).</li>
+            <li>Postupně přidávejte cviky do tréninkové sady.</li>
             <li>Nastavte pořadí cviků tak, jak mají jít v tréninku za sebou.</li>
-            <li>Uložte sadu.</li>
-            <li>Otevřete detail sady a proveďte rychlou kontrolu pořadí a obsahu.</li>
+            <li>Uložte tréninkovou sadu.</li>
+            <li>Otevřete detail tréninkové sady a proveďte rychlou kontrolu pořadí a obsahu.</li>
         </ol>
 
-        <h6 class="fw-bold mt-3">Jak upravit existující sadu</h6>
+        <h6 class="fw-bold mt-3">Jak upravit existující tréninkovou sadu</h6>
         <ol>
-            <li>V Sadách otevřete konkrétní sadu.</li>
+            <li>V Tréninkových sadách otevřete konkrétní tréninkovou sadu.</li>
             <li>Klikněte na Upravit.</li>
             <li>Přidejte nebo odeberte cvik, případně změňte pořadí.</li>
             <li>Uložte změny.</li>
-            <li>Zkontrolujte, že při spuštění tréninku se načítá nová verze sady.</li>
+            <li>Zkontrolujte, že při spuštění tréninku se načítá nová verze tréninkové sady.</li>
         </ol>
 
-        <h6 class="fw-bold mt-3">Archivace sad (nově)</h6>
+        <h6 class="fw-bold mt-3">Archivace tréninkových sad (nově)</h6>
         <ol>
-            <li>V Sadách použijte přepínač Aktivní / Archiv / Vše.</li>
-            <li>Sady, které nechcete používat pro nové tréninky, archivujte místo mazání.</li>
-            <li>Archivovanou sadu lze kdykoliv obnovit mezi aktivní.</li>
-            <li>Flexibilní sadu nelze archivovat.</li>
-            <li>Sady použité v historii tréninků nemažte, doporučený postup je archivace.</li>
+            <li>V Tréninkových sadách použijte přepínač Aktivní / Archiv / Vše.</li>
+            <li>Tréninkové sady, které nechcete používat pro nové tréninky, archivujte místo mazání.</li>
+            <li>Archivovanou tréninkovou sadu lze kdykoliv obnovit mezi aktivní.</li>
+            <li>Flexibilní tréninkovou sadu nelze archivovat.</li>
+            <li>Tréninkové sady použité v historii tréninků nemažte, doporučený postup je archivace.</li>
         </ol>
     </div>
 </div>
@@ -269,7 +269,7 @@ renderHeader('Návod pro trenéry', false, true);
         <ol>
             <li>Otevřete Sportovci a přejděte do detailu sportovce.</li>
             <li>Klikněte na Spustit trénink.</li>
-            <li>Vyberte sadu, kterou chcete jet.</li>
+            <li>Vyberte tréninkovou sadu, kterou chcete jet.</li>
             <li>Před zapisováním výkonu zkontrolujte stav zdravotního dotazníku v hlavičce.</li>
             <li>V hlavičce tréninku zkontrolujte poslední hmotnost sportovce (kg + datum vážení).</li>
             <li>U každého cviku vyplňujte série (opakování, váha nebo čas podle typu cviku).</li>
@@ -281,7 +281,7 @@ renderHeader('Návod pro trenéry', false, true);
         <h6 class="fw-bold mt-3">B. Jak vložit minulý trénink ručně</h6>
         <ol>
             <li>V detailu sportovce klikněte na Přidat minulý trénink.</li>
-            <li>Vyberte sadu.</li>
+            <li>Vyberte tréninkovou sadu.</li>
             <li>Zadejte datum tréninku, případně místo a poznámku.</li>
             <li>Vyplňte série stejně jako u živého tréninku.</li>
             <li>Klikněte na Uložit.</li>
@@ -292,7 +292,7 @@ renderHeader('Návod pro trenéry', false, true);
         <ol>
             <li>Spusťte párový trénink z příslušné akce v aplikaci.</li>
             <li>Vyberte oba sportovce.</li>
-            <li>Zvolte sadu pro párovou jednotku.</li>
+            <li>Zvolte tréninkovou sadu pro párovou jednotku.</li>
             <li>U obou sportovců zkontrolujte stav zdravotního dotazníku a případná omezení.</li>
             <li>U obou sportovců v hlavičce ověřte poslední hmotnost (kg + datum).</li>
             <li>Zapisujte průběh tréninku a dokončete párovou session. Časomíra běží od zahájení a celkovou dobu můžete před uložením upravit.</li>
@@ -555,7 +555,7 @@ renderHeader('Návod pro trenéry', false, true);
             <li>Otevřete Grafy nebo Reporty.</li>
             <li>Vyberte sportovce a období.</li>
             <li>Vyhodnoťte trend (váha, výkonnost, frekvence tréninků).</li>
-            <li>Na základě výsledků upravte sadu, plán tréninku nebo jídelníček.</li>
+            <li>Na základě výsledků upravte tréninkovou sadu, plán tréninku nebo jídelníček.</li>
             <li>Po změně informujte sportovce přes Zprávy.</li>
         </ol>
     </div>
@@ -586,7 +586,7 @@ renderHeader('Návod pro trenéry', false, true);
             <li>Průběžně: kontrolujte platební výzvy ve vybraném období a označujte uhrazené položky.</li>
             <li>Večer: zkontrolujte Platby, případně doplňte chybějící záznamy.</li>
             <li>Pokud používáte MyCoach: zkontrolujte readiness a běžící plány sportovců.</li>
-            <li>1x týdně: vyhodnoťte Grafy a upravte sady/jídelníčky.</li>
+            <li>1x týdně: vyhodnoťte Grafy a upravte tréninkové sady/jídelníčky.</li>
         </ol>
     </div>
 </div>

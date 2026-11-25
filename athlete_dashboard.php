@@ -1327,7 +1327,7 @@ renderAthleteHeader('Profil sportovce', false, true);
                         <div class="athlete-mobile-history-card">
                             <div class="athlete-mobile-history-grid">
                                 <div><span class="text-muted">Datum:</span> <strong><?= formatDateTime((string)$s['started_at']) ?></strong></div>
-                                <div><span class="text-muted">Sada:</span> <strong><?= h((string)$s['set_name']) ?></strong></div>
+                                <div><span class="text-muted">Tréninková sada:</span> <strong><?= h((string)$s['set_name']) ?></strong></div>
                                 <div><span class="text-muted">Místo:</span> <?= !empty($s['location']) ? h((string)$s['location']) : '–' ?></div>
                                 <div><span class="text-muted">Stav:</span> <?php if (!empty($s['completed_at'])): ?><span class="badge bg-success">Dokončeno</span><?php else: ?><span class="badge bg-warning text-dark">Naplánováno / probíhá</span><?php endif; ?></div>
                             </div>
@@ -1344,7 +1344,7 @@ renderAthleteHeader('Profil sportovce', false, true);
                             <div class="athlete-mobile-history-card">
                                 <div class="athlete-mobile-history-grid">
                                     <div><span class="text-muted">Datum:</span> <strong><?= formatDateTime((string)$s['started_at']) ?></strong></div>
-                                    <div><span class="text-muted">Sada:</span> <strong><?= h((string)$s['set_name']) ?></strong></div>
+                                    <div><span class="text-muted">Tréninková sada:</span> <strong><?= h((string)$s['set_name']) ?></strong></div>
                                     <div><span class="text-muted">Místo:</span> <?= !empty($s['location']) ? h((string)$s['location']) : '–' ?></div>
                                     <div><span class="text-muted">Stav:</span> <?php if (!empty($s['completed_at'])): ?><span class="badge bg-success">Dokončeno</span><?php else: ?><span class="badge bg-warning text-dark">Naplánováno / probíhá</span><?php endif; ?></div>
                                 </div>
@@ -1704,7 +1704,7 @@ renderAthleteHeader('Profil sportovce', false, true);
                 <thead class="table-light">
                 <tr>
                     <th>Datum</th>
-                    <th>Sada</th>
+                    <th>Tréninková sada</th>
                     <th>Místo</th>
                     <th>Stav</th>
                     <th></th>

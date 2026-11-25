@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         if (empty($rows)) {
-            flash('warning', 'Vybraný trenér nemá žádné sady s cviky.');
+            flash('warning', 'Vybraný trenér nemá žádné tréninkové sady s cviky.');
             redirect(BASE_URL . '/admin/training_bulk.php');
         }
 
@@ -319,7 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $errors[] = 'Řádek ' . $lineNo . ': neplatný sportovec pro vybraného trenéra.';
                         }
                         if ($setId <= 0 || empty($validExerciseOrdersBySet[$setId])) {
-                            $errors[] = 'Řádek ' . $lineNo . ': neplatná sada pro vybraného trenéra.';
+                            $errors[] = 'Řádek ' . $lineNo . ': neplatná tréninková sada pro vybraného trenéra.';
                         }
                         $validById = $exerciseId !== null
                             && !empty($validExercisesBySet[$setId])
@@ -330,7 +330,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ? $validByOrder && ($exerciseId === null || (int)$validExerciseOrdersBySet[$setId][$exerciseOrder] === $exerciseId)
                             : $validById;
                         if (!$validExerciseSelection) {
-                            $errors[] = 'Řádek ' . $lineNo . ': cvik nepatří do uvedené sady.';
+                            $errors[] = 'Řádek ' . $lineNo . ': cvik nepatří do uvedené tréninkové sady.';
                         }
                         if ($seriesOrder <= 0) {
                             $errors[] = 'Řádek ' . $lineNo . ': série musí být >= 1.';
@@ -461,7 +461,7 @@ renderAdminHeader('Hromadný import/export tréninků');
         <h2 class="mb-0 fw-bold">
             <i class="fas fa-file-csv me-2" style="color:#a78bfa"></i>Hromadný import/export tréninků
         </h2>
-        <div class="text-muted small">Vyber trenéra, stáhni CSV šablonu se všemi jeho sportovci a sadami, doplň výsledky a naimportuj zpět.</div>
+        <div class="text-muted small">Vyber trenéra, stáhni CSV šablonu se všemi jeho sportovci a tréninkovými sadami, doplň výsledky a naimportuj zpět.</div>
     </div>
     <a href="<?= BASE_URL ?>/admin/training_add.php" class="btn btn-outline-secondary btn-sm">
         <i class="fas fa-pen me-1"></i>Ruční zadání tréninku
@@ -477,7 +477,7 @@ renderAdminHeader('Hromadný import/export tréninků');
 
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-dark text-white fw-semibold">
-            <i class="fas fa-filter me-2" style="color:#a78bfa"></i>Výběr trenéra (sportovec a sada volitelně)
+            <i class="fas fa-filter me-2" style="color:#a78bfa"></i>Výběr trenéra (sportovec a tréninková sada volitelně)
         </div>
         <div class="card-body">
             <div class="row g-3">
@@ -500,11 +500,11 @@ renderAdminHeader('Hromadný import/export tréninků');
                     <div class="form-text">Volitelné: použije se jen jako fallback pro starší CSV bez sloupce sportovec_id.</div>
                 </div>
                 <div class="col-md-12">
-                    <label class="form-label fw-semibold">Sada</label>
+                    <label class="form-label fw-semibold">Tréninková sada</label>
                     <select class="form-select" id="setSelect" name="workout_set_id" disabled>
                         <option value="">— Nejdříve vyberte trenéra —</option>
                     </select>
-                    <div class="form-text">Informační výběr: nový export zahrnuje všechny sady trenéra automaticky.</div>
+                    <div class="form-text">Informační výběr: nový export zahrnuje všechny tréninkové sady trenéra automaticky.</div>
                 </div>
             </div>
         </div>
@@ -518,7 +518,7 @@ renderAdminHeader('Hromadný import/export tréninků');
                 </div>
                 <div class="card-body d-flex flex-column">
                     <p class="text-muted small mb-3">
-                        Stáhne CSV šablonu pro vybraného trenéra se všemi jeho sportovci a všemi jeho sadami.
+                        Stáhne CSV šablonu pro vybraného trenéra se všemi jeho sportovci a všemi jeho tréninkovými sadami.
                         U každého cviku připraví 4 řádky (série) a předvyplní aktuální datum.
                         Doplň hlavně váhu, opakování a dopomoc.
                     </p>
@@ -599,7 +599,7 @@ async function loadSets(coachId) {
     }
 
     const sets = await resp.json();
-    setSelect.innerHTML = '<option value="">— Vyberte sadu —</option>';
+    setSelect.innerHTML = '<option value="">— Vyberte tréninkovou sadu —</option>';
     sets.forEach(s => {
         const option = document.createElement('option');
         option.value = s.id;

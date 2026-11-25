@@ -1,5 +1,5 @@
 <?php
-// training_new.php – výběr sady a zahájení tréninku (přímý odkaz z dashboardu)
+// training_new.php – výběr tréninkové sady a zahájení tréninku (přímý odkaz z dashboardu)
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/header.php';
@@ -19,7 +19,7 @@ if (!$athlete) {
     redirect(BASE_URL . '/dashboard.php');
 }
 
-// Sady
+// Tréninkové sady
 $stmtSets = $pdo->prepare(
     'SELECT ws.*, COUNT(wse.id) AS exercise_count
      FROM workout_sets ws

@@ -159,7 +159,7 @@ renderHeader('Aktivní trénink', false, true);
 </div>
 
 <?php if (empty($exercises)): ?>
-<div class="alert alert-warning">Sada zatím neobsahuje žádné cviky. Přidejte první cvik pomocí pole nahoře.</div>
+<div class="alert alert-warning">Tréninková sada zatím neobsahuje žádné cviky. Přidejte první cvik pomocí pole nahoře.</div>
 <?php else: ?>
 
 <!-- Cviky -->

@@ -14,12 +14,12 @@ $pdo     = getDB();
 $hasExerciseDatabaseAccess = exerciseDatabaseAccessIsEnabled($pdo, $coachId);
 $setId   = intParam($_GET, 'id');
 
-// Načtení sady (musí patřit trenérovi)
+// Načtení tréninkové sady (musí patřit trenérovi)
 $stmt = $pdo->prepare('SELECT * FROM workout_sets WHERE id = ? AND coach_id = ?');
 $stmt->execute([$setId, $coachId]);
 $workoutSet = $stmt->fetch();
 if (!$workoutSet) {
-    flash('error', 'Sada nenalezena.');
+    flash('error', 'Tréninková sada nenalezena.');
     redirect(BASE_URL . '/sady.php');
 }
 
@@ -46,13 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$error && !$attachment && $url === '') $error = 'Vyberte soubor nebo zadejte URL.';
             if (!$error) {
                 $pdo->prepare('INSERT INTO workout_set_attachments (workout_set_id, exercise_id, attachment_type, file_path, original_name, external_url) VALUES (?, ?, ?, ?, ?, ?)')->execute([$setId, $exerciseId ?: null, $attachment['type'] ?? 'url', $attachment['path'] ?? null, $attachment['name'] ?? null, $url !== '' ? $url : null]);
-                flash('success', 'Ukázková příloha byla přidána k sadě.');
+                flash('success', 'Ukázková příloha byla přidána k tréninkové sadě.');
                 redirect(BASE_URL . '/sada_edit.php?id=' . $setId);
             }
         }
         $name = trim((string)($_POST['name'] ?? ''));
         if ($name === '') {
-            $error = 'Název sady nesmí být prázdný.';
+            $error = 'Název tréninkové sady nesmí být prázdný.';
         } else {
             try {
                 $items = workoutSetExerciseRowsFromInput(
@@ -81,21 +81,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $insert->execute([$setId, $item['exercise_id'], $item['exercise_name_snapshot'], $order + 1]);
                     }
                     $pdo->commit();
-                    flash('success', 'Sada byla upravena.');
+                    flash('success', 'Tréninková sada byla upravena.');
                     redirect(BASE_URL . '/sady.php');
                 } catch (Throwable $e) {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
                     }
                     error_log('Updating workout set failed: ' . $e->getMessage());
-                    $error = 'Sadu se nepodařilo uložit.';
+                    $error = 'Tréninkovou sadu se nepodařilo uložit.';
                 }
             }
         }
     }
 }
 
-// Načtení aktuálních cviků v sadě
+// Načtení aktuálních cviků v tréninkové sadě
 $stmtItems = $pdo->prepare(
     'SELECT wse.id, wse.exercise_id, wse.exercise_name_snapshot, wse.exercise_order
      FROM workout_set_exercises wse
@@ -130,28 +130,28 @@ foreach ($exercises as $ex) {
     );
 }
 
-renderHeader('Upravit sadu');
+renderHeader('Upravit tréninkovou sadu');
 ?>
 
 <div class="d-flex align-items-center gap-3 mb-4">
     <a href="<?= BASE_URL ?>/sady.php" class="btn btn-outline-secondary btn-sm">
         <i class="fas fa-arrow-left me-1"></i>Zpět
     </a>
-    <h2 class="mb-0"><i class="fas fa-edit me-2 text-warning"></i>Upravit sadu</h2>
+    <h2 class="mb-0"><i class="fas fa-edit me-2 text-warning"></i>Upravit tréninkovou sadu</h2>
 </div>
 
 <div class="card border-warning shadow-sm mt-4">
-    <div class="card-header bg-warning text-dark fw-bold"><i class="fas fa-photo-film me-2"></i>Ukázky k sadě a cvikům</div>
+    <div class="card-header bg-warning text-dark fw-bold"><i class="fas fa-photo-film me-2"></i>Ukázky k tréninkové sadě a cvikům</div>
     <div class="card-body">
-        <p class="small text-muted">Příloha bez cviku se přiřadí k celé sadě. Vybraný cvik ji zobrazí pouze u tohoto cviku. Při vytvoření online tréninku se přílohy zkopírují.</p>
+        <p class="small text-muted">Příloha bez cviku se přiřadí k celé tréninkové sadě. Vybraný cvik ji zobrazí pouze u tohoto cviku. Při vytvoření online tréninku se přílohy zkopírují.</p>
         <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
             <?= csrfField() ?><input type="hidden" name="action" value="add_set_attachment">
-            <div class="col-md-3"><label class="form-label small">Vazba</label><select name="attachment_exercise_id" class="form-select"><option value="0">Celá sada</option><?php foreach ($currentExercises as $currentExercise): ?><?php if (!empty($currentExercise['exercise_id'])): ?><option value="<?= (int)$currentExercise['exercise_id'] ?>"><?php foreach ($exercises as $availableExercise) { if ((int)$availableExercise['id'] === (int)$currentExercise['exercise_id']) { echo h($availableExercise['name']); break; } } ?></option><?php endif; ?><?php endforeach; ?></select></div>
+            <div class="col-md-3"><label class="form-label small">Vazba</label><select name="attachment_exercise_id" class="form-select"><option value="0">Celá tréninková sada</option><?php foreach ($currentExercises as $currentExercise): ?><?php if (!empty($currentExercise['exercise_id'])): ?><option value="<?= (int)$currentExercise['exercise_id'] ?>"><?php foreach ($exercises as $availableExercise) { if ((int)$availableExercise['id'] === (int)$currentExercise['exercise_id']) { echo h($availableExercise['name']); break; } } ?></option><?php endif; ?><?php endforeach; ?></select></div>
             <div class="col-md-3"><input type="file" name="set_attachment" class="form-control" accept="image/*,video/*"></div>
             <div class="col-md-4"><input type="url" name="external_url" class="form-control" placeholder="Odkaz na video"></div>
             <div class="col-md-2"><button class="btn btn-warning w-100">Přidat</button></div>
         </form>
-        <?php if ($setAttachments): ?><div class="mt-3 d-flex flex-wrap gap-2"><?php foreach ($setAttachments as $attachment): ?><span class="badge bg-light text-dark border p-2"><?= $attachment['exercise_name'] ? 'Cvik: ' . h($attachment['exercise_name']) : 'Celá sada' ?> · <?= h($attachment['attachment_type']) ?></span><?php endforeach; ?></div><?php endif; ?>
+        <?php if ($setAttachments): ?><div class="mt-3 d-flex flex-wrap gap-2"><?php foreach ($setAttachments as $attachment): ?><span class="badge bg-light text-dark border p-2"><?= $attachment['exercise_name'] ? 'Cvik: ' . h($attachment['exercise_name']) : 'Celá tréninková sada' ?> · <?= h($attachment['attachment_type']) ?></span><?php endforeach; ?></div><?php endif; ?>
     </div>
 </div>
 
@@ -164,11 +164,11 @@ renderHeader('Upravit sadu');
         <form method="post" novalidate>
             <?= csrfField() ?>
             <div class="mb-3">
-                <label class="form-label fw-semibold">Název sady <span class="text-danger">*</span></label>
+                <label class="form-label fw-semibold">Název tréninkové sady <span class="text-danger">*</span></label>
                 <input type="text" name="name" class="form-control" value="<?= h($workoutSet['name']) ?>" required>
             </div>
             <div class="mb-2">
-                <label class="form-label fw-semibold">Cviky v sadě</label>
+                <label class="form-label fw-semibold">Cviky v tréninkové sadě</label>
                 <p class="text-muted small mb-2">Přidejte cviky v pořadí, v jakém se budou cvičit.</p>
             </div>
             <div id="exercise-slots">

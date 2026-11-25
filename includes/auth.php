@@ -69,6 +69,30 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE
     }
 }
 
+// Prubezna evidence posledni aktivity (diky 30dennimu prihlaseni se last_login aktualizuje jen zridka).
+// Throttluje se pres session, aby se nezapisovalo do DB pri kazdem requestu.
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE
+    && empty($_SESSION['superadmin_id']) && empty($_SESSION['impersonating_admin_id'])) {
+    $activityThrottle = 300; // 5 minut
+    $activityLastSync = (int)($_SESSION['last_activity_synced_at'] ?? 0);
+    if (time() - $activityLastSync >= $activityThrottle
+        && (!empty($_SESSION['coach_id']) || !empty($_SESSION['athlete_id']))) {
+        $_SESSION['last_activity_synced_at'] = time();
+        try {
+            if (!empty($_SESSION['coach_id'])) {
+                getDB()->prepare('UPDATE coaches SET last_activity_at = NOW() WHERE id = ?')
+                    ->execute([(int)$_SESSION['coach_id']]);
+            } else {
+                getDB()->prepare('UPDATE athletes SET last_activity_at = NOW() WHERE id = ?')
+                    ->execute([(int)$_SESSION['athlete_id']]);
+            }
+        } catch (Throwable $e) {
+            error_log('Last activity tracking failed: ' . get_class($e));
+        }
+    }
+    unset($activityThrottle, $activityLastSync);
+}
+
 if (!function_exists('trainerAppShouldReleaseSessionLock')) {
     function trainerAppShouldReleaseSessionLock(): bool {
         if (php_sapi_name() === 'cli' || session_status() !== PHP_SESSION_ACTIVE) {

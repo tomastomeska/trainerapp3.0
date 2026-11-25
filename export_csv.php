@@ -45,7 +45,7 @@ $out = fopen('php://output', 'w');
 // Hlavička souboru
 fputcsv($out, ['TrainerApp – Tréninkový záznam'], ';');
 fputcsv($out, ['Sportovec', $session['first_name'] . ' ' . $session['last_name']], ';');
-fputcsv($out, ['Sada', $session['set_name']], ';');
+fputcsv($out, ['Tréninková sada', $session['set_name']], ';');
 fputcsv($out, ['Datum', formatDateTime($session['completed_at'])], ';');
 if ($session['location']) {
     fputcsv($out, ['Místo', $session['location']], ';');

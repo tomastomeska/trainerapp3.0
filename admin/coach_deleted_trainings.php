@@ -313,7 +313,7 @@ renderAdminHeader('Smazane treninky');
                         <th>#</th>
                         <th>Sportovec</th>
                         <th>Trenér</th>
-                        <th>Sada</th>
+                        <th>Tréninková sada</th>
                         <th>Datum</th>
                         <th class="text-center">Serii</th>
                         <th>Smazal</th>

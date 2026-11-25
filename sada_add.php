@@ -14,7 +14,7 @@ $coachId = getCurrentCoachId();
 $pdo = getDB();
 $name = trim((string)($_POST['name'] ?? ''));
 if ($name === '') {
-    flash('danger', 'Zadejte název sady.');
+    flash('danger', 'Zadejte název tréninkové sady.');
     redirect(BASE_URL . '/sady.php');
 }
 
@@ -43,13 +43,13 @@ try {
         $insert->execute([$setId, $item['exercise_id'], $item['exercise_name_snapshot'], $order + 1]);
     }
     $pdo->commit();
-    flash('success', "Sada \"$name\" byla vytvořena.");
+    flash('success', "Tréninková sada \"$name\" byla vytvořena.");
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
     error_log('Creating workout set failed: ' . $e->getMessage());
-    flash('danger', 'Chyba při vytváření sady.');
+    flash('danger', 'Chyba při vytváření tréninkové sady.');
 }
 
 redirect(BASE_URL . '/sady.php');

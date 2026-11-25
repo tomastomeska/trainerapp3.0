@@ -114,7 +114,7 @@ function renderAdminHeader(string $title = ''): void {
 			'type' => 'group', 'id' => 'library', 'label' => 'Globální obsah', 'icon' => 'fa-layer-group',
 			'items' => [
 				['label' => 'Cviky', 'icon' => 'fa-globe', 'href' => 'exercises.php', 'match' => ['exercises.php', 'exercise_export.php', 'exercise_import.php']],
-				['label' => 'Sady', 'icon' => 'fa-boxes-stacked', 'href' => 'global_workout_sets.php', 'match' => ['global_workout_sets.php']],
+				['label' => 'Globální tréninkové sady', 'icon' => 'fa-boxes-stacked', 'href' => 'global_workout_sets.php', 'match' => ['global_workout_sets.php']],
 				['label' => 'Jídla', 'icon' => 'fa-utensils', 'href' => 'meals.php', 'match' => ['meals.php']],
 				['label' => 'Medaile', 'icon' => 'fa-medal', 'href' => 'medals.php', 'match' => ['medals.php']],
 				['label' => 'Galerie', 'icon' => 'fa-images', 'href' => 'gallery.php', 'match' => ['gallery.php']],
@@ -165,7 +165,7 @@ function renderAdminHeader(string $title = ''): void {
 		[
 			'type' => 'group', 'id' => 'tools', 'label' => 'Nástroje', 'icon' => 'fa-screwdriver-wrench',
 			'items' => [
-				['label' => 'Příprava sad a tréninků', 'icon' => 'fa-database', 'href' => 'workout_set_name_migration.php', 'match' => ['workout_set_name_migration.php']],
+				['label' => 'Příprava tréninkových sad a tréninků', 'icon' => 'fa-database', 'href' => 'workout_set_name_migration.php', 'match' => ['workout_set_name_migration.php']],
 				['label' => 'Druhy připomínek', 'icon' => 'fa-bell', 'href' => 'diary.php', 'match' => ['diary.php']],
 				['label' => 'Kalkulačky', 'icon' => 'fa-calculator', 'href' => 'calculators.php', 'match' => ['calculators.php'], 'tag' => 'Ve vývoji'],
 				['label' => 'Návod', 'icon' => 'fa-book-open', 'href' => 'manual.php', 'match' => ['manual.php']],
@@ -279,7 +279,7 @@ function renderAdminHeader(string $title = ''): void {
 	background: #dc3545; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
 .admin-chat-panel {
-	position: fixed; right: 18px; bottom: 90px; width: 340px; max-width: calc(100vw - 24px); height: 460px; max-height: calc(100vh - 120px);
+	position: fixed; right: 18px; bottom: 90px; width: min(480px, calc(100vw - 36px)); max-width: calc(100vw - 24px); height: min(72vh, 760px); min-height: min(460px, calc(100vh - 120px)); max-height: calc(100vh - 120px);
 	background: #fff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden; z-index: 1085;
 }
 .admin-chat-panel-header {
@@ -633,7 +633,7 @@ function renderAdminFooter(): void {
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=6">
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=7">
 <script src="<?= BASE_URL ?>/assets/js/chat-composer.js?v=6"></script>
 <script>
 // Admin menu – rozbalovací skupiny + mobilní off-canvas sidebar

@@ -13,12 +13,12 @@ $pdo     = getDB();
 $hasExerciseDatabaseAccess = exerciseDatabaseAccessIsEnabled($pdo, $coachId);
 $setId   = intParam($_GET, 'id');
 
-// Načtení sady (musí patřit trenérovi)
+// Načtení tréninkové sady (musí patřit trenérovi)
 $stmt = $pdo->prepare('SELECT * FROM workout_sets WHERE id = ? AND coach_id = ?');
 $stmt->execute([$setId, $coachId]);
 $workoutSet = $stmt->fetch();
 if (!$workoutSet) {
-    flash('error', 'Sada nenalezena.');
+    flash('error', 'Tréninková sada nenalezena.');
     redirect(BASE_URL . '/sady.php');
 }
 
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $name = trim((string)($_POST['name'] ?? ''));
         if ($name === '') {
-            $error = 'Název sady nesmí být prázdný.';
+            $error = 'Název tréninkové sady nesmí být prázdný.';
         } else {
             try {
                 $items = workoutSetExerciseRowsFromInput(
@@ -62,21 +62,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $insert->execute([$setId, $item['exercise_id'], $item['exercise_name_snapshot'], $order + 1]);
                     }
                     $pdo->commit();
-                    flash('success', 'Sada byla upravena.');
+                    flash('success', 'Tréninková sada byla upravena.');
                     redirect(BASE_URL . '/sady.php');
                 } catch (Throwable $e) {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
                     }
                     error_log('Updating workout set failed: ' . $e->getMessage());
-                    $error = 'Sadu se nepodařilo uložit.';
+                    $error = 'Tréninkovou sadu se nepodařilo uložit.';
                 }
             }
         }
     }
 }
 
-// Načtení aktuálních cviků v sadě
+// Načtení aktuálních cviků v tréninkové sadě
 $stmtItems = $pdo->prepare(
     'SELECT wse.id, wse.exercise_id, wse.exercise_name_snapshot, wse.exercise_order
      FROM workout_set_exercises wse
@@ -103,14 +103,14 @@ foreach ($exercises as $ex) {
     );
 }
 
-renderHeader('Upravit sadu');
+renderHeader('Upravit tréninkovou sadu');
 ?>
 
 <div class="d-flex align-items-center gap-3 mb-4">
     <a href="<?= BASE_URL ?>/sady.php" class="btn btn-outline-secondary btn-sm">
         <i class="fas fa-arrow-left me-1"></i>Zpět
     </a>
-    <h2 class="mb-0"><i class="fas fa-edit me-2 text-warning"></i>Upravit sadu</h2>
+    <h2 class="mb-0"><i class="fas fa-edit me-2 text-warning"></i>Upravit tréninkovou sadu</h2>
 </div>
 
 <?php if ($error): ?>
@@ -122,11 +122,11 @@ renderHeader('Upravit sadu');
         <form method="post" novalidate>
             <?= csrfField() ?>
             <div class="mb-3">
-                <label class="form-label fw-semibold">Název sady <span class="text-danger">*</span></label>
+                <label class="form-label fw-semibold">Název tréninkové sady <span class="text-danger">*</span></label>
                 <input type="text" name="name" class="form-control" value="<?= h($workoutSet['name']) ?>" required>
             </div>
             <div class="mb-2">
-                <label class="form-label fw-semibold">Cviky v sadě</label>
+                <label class="form-label fw-semibold">Cviky v tréninkové sadě</label>
                 <p class="text-muted small mb-2">Přidejte cviky v pořadí, v jakém se budou cvičit.</p>
             </div>
             <div id="exercise-slots">

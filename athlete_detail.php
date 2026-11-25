@@ -395,7 +395,7 @@ $currentMonthPreviewLimit = 5;
 $currentMonthVisibleSessions = array_slice($currentMonthSessions, 0, $currentMonthPreviewLimit);
 $currentMonthCollapsedSessions = array_slice($currentMonthSessions, $currentMonthPreviewLimit);
 
-// Sady dostupné pro trénink (pro dropdown "Spustit trénink")
+// Tréninkové sady dostupné pro trénink (pro dropdown "Spustit trénink")
 ensureFlexibleWorkoutSet($coachId);
 $activeSetFilter = workoutSetArchivingEnabled() ? ' AND ws.is_active = 1' : '';
 $stmtSets = $pdo->prepare(
@@ -746,7 +746,7 @@ renderHeader(h($athleteDisplayName), true, true);
             <?php elseif (empty($workoutSets)): ?>
             <div class="alert alert-warning py-2 mb-0">
                 <i class="fas fa-exclamation-triangle me-1"></i>
-                Nejprve vytvořte <a href="<?= BASE_URL ?>/sady.php" class="alert-link">sady</a> a
+                Nejprve vytvořte <a href="<?= BASE_URL ?>/sady.php" class="alert-link">tréninkové sady</a> a
                 <a href="<?= BASE_URL ?>/exercises.php" class="alert-link">cviky</a>.
             </div>
             <?php else: ?>
@@ -754,9 +754,9 @@ renderHeader(h($athleteDisplayName), true, true);
                 <?= csrfField() ?>
                 <input type="hidden" name="athlete_id" value="<?= $athleteId ?>">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="workout_set_id">Vyberte sadu</label>
+                    <label class="form-label fw-semibold" for="workout_set_id">Vyberte tréninkovou sadu</label>
                     <select name="workout_set_id" id="workout_set_id" class="form-select" required>
-                        <option value="">– vyberte sadu –</option>
+                        <option value="">– vyberte tréninkovou sadu –</option>
                         <?php foreach ($workoutSets as $ws): ?>
                         <?php
                             $namesPreview = '';
@@ -774,7 +774,7 @@ renderHeader(h($athleteDisplayName), true, true);
                             }
                         ?>
                         <option value="<?= $ws['id'] ?>">
-                            <?= !empty($ws['is_global']) ? 'Globální: ' : '' ?><?= h($ws['name']) ?>
+                            <?= !empty($ws['is_global']) ? 'Globální: ' : '' ?><?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?>
                             (<?= $ws['exercise_count'] ?> <?= $ws['exercise_count'] === 1 ? 'cvik' : ($ws['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)
                             <?php if ($ws['name'] === 'Flexibilní sada'): ?>
                                 – přidávání cviků během tréninku
@@ -959,7 +959,7 @@ renderHeader(h($athleteDisplayName), true, true);
         <p><?php if ($activeOnlineSubscription): ?>Platné předplatné do <?= h(formatDate($activeOnlineSubscription['ends_on'])) ?>.
         <?php elseif ($futureOnlineSubscription): ?><?= (float)$futureOnlineSubscription['price'] === 0.0 ? 'Bezplatné' : 'Uhrazené' ?> předplatné začne platit <?= h(formatDate($futureOnlineSubscription['starts_on'])) ?>. Online tréninky lze odesílat až od tohoto data.
         <?php else: ?>Sportovec nemá platné předplatné.<?php endif; ?></p>
-        <p class="small text-muted">Po úhradě lze v období platnosti odesílat libovolný počet sad. Cena 0 Kč znamená bezplatné předplatné. <a href="<?= BASE_URL ?>/payments.php?month=<?= h(date('Y-m')) ?>">Aktuální platební výzvy</a></p>
+        <p class="small text-muted">Po úhradě lze v období platnosti odesílat libovolný počet tréninkových sad. Cena 0 Kč znamená bezplatné předplatné. <a href="<?= BASE_URL ?>/payments.php?month=<?= h(date('Y-m')) ?>">Aktuální platební výzvy</a></p>
         <form method="post" class="row g-2 align-items-end"><?= csrfField() ?><input type="hidden" name="action" value="create_online_subscription">
             <div class="col-sm-3"><label class="form-label">Cena</label><input name="subscription_price" type="number" min="0" max="99999999" step="0.01" class="form-control" required></div>
             <div class="col-sm-3"><label class="form-label">Platnost od</label><input name="starts_on" type="date" class="form-control" required></div>
@@ -1543,7 +1543,7 @@ function openActiveTrainingWarning() {
                                 <input class="form-check-input" type="checkbox" id="checkAllCurrent">
                             </th>
                             <th>Datum</th>
-                            <th>Sada</th>
+                            <th>Tréninková sada</th>
                             <th>Místo</th>
                             <th class="text-center">Sérií</th>
                             <th>Stav</th>
