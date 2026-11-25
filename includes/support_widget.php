@@ -344,8 +344,9 @@ function renderSupportWidget(string $userType = 'coach'): void {
 .support-fab.support-fab-menu-toggle {
     display: inline-flex;
     position: relative;
-    background: linear-gradient(135deg, #343a40, #212529);
-    box-shadow: 0 10px 24px rgba(33, 37, 41, .32);
+    background: linear-gradient(135deg, #ffca2c, #ffc107);
+    color: #212529;
+    box-shadow: 0 10px 24px rgba(240, 173, 0, .38);
 }
 .support-fab-help {
     background: linear-gradient(135deg, #0d6efd, #0b5ed7);

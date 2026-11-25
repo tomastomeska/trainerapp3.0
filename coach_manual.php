@@ -80,7 +80,9 @@ renderHeader('Návod pro trenéry', false, true);
         <li>nová práce se <strong>zdravotním dotazníkem sportovce</strong> v dashboardu, detailu sportovce i během tréninku,</li>
         <li>moduly <strong>Events</strong> a <strong>MyCoach</strong> jsou řízené per-účtem (odemčeno/uzamčeno),</li>
         <li><strong>Apple CalDAV push</strong> + stažení Apple profilu <strong>.mobileconfig</strong>,</li>
-        <li>u tréninkových sad je dostupná <strong>archivace</strong> (aktivní/archiv/vše),</li>
+        <li>Tréninkové sady jsou rozdělené na globální a vlastní; <strong>Flexibilní tréninková sada</strong> je samostatně nad záložkami,</li>
+        <li>do vlastní tréninkové sady lze podle přístupu vybírat cviky také z <strong>Databáze cviků</strong>; obrázek v katalogu lze otevřít ve větší velikosti,</li>
+        <li>u vlastních tréninkových sad je dostupná <strong>archivace</strong> (aktivní/archiv/vše),</li>
         <li>videa: nahrávání až <strong>1 GB na soubor</strong>, složky a sdílení po sportovcích,</li>
         <li>Events obsah je centrálně spravovaný v administraci (eventy, záložky, média, formuláře, CSV importy).</li>
     </ul>
@@ -92,6 +94,8 @@ renderHeader('Návod pro trenéry', false, true);
             <a href="#coach-start" class="btn btn-outline-dark btn-sm">Start</a>
             <a href="#coach-athletes" class="btn btn-outline-dark btn-sm">Sportovci</a>
             <a href="#coach-health" class="btn btn-outline-dark btn-sm">Z. dotazník</a>
+            <a href="#coach-exercises" class="btn btn-outline-dark btn-sm">Cviky</a>
+            <a href="#coach-workout-sets" class="btn btn-outline-dark btn-sm">Tréninkové sady</a>
             <a href="#coach-training" class="btn btn-outline-dark btn-sm">Trénink</a>
             <a href="#coach-online-training" class="btn btn-outline-dark btn-sm">Online tréninky</a>
             <a href="#coach-calendar" class="btn btn-outline-dark btn-sm">Kalendář</a>
@@ -112,7 +116,7 @@ renderHeader('Návod pro trenéry', false, true);
             <div class="col-12 col-md-6"><i class="fas fa-users me-2 text-muted"></i><strong>Sportovci:</strong> detail, historie, akce účtu</div>
             <div class="col-12 col-md-6"><i class="fas fa-heart-pulse me-2 text-muted"></i><strong>Z. dotazník:</strong> zdravotní stav sportovce, upozornění a nové změny</div>
             <div class="col-12 col-md-6"><i class="fas fa-list me-2 text-muted"></i><strong>Cviky:</strong> vlastní knihovna cviků</div>
-            <div class="col-12 col-md-6"><i class="fas fa-layer-group me-2 text-muted"></i><strong>Tréninkové sady:</strong> aktivní/archiv/vše, editace struktury</div>
+            <div class="col-12 col-md-6"><i class="fas fa-layer-group me-2 text-muted"></i><strong>Tréninkové sady:</strong> globální a vlastní záložka, flexibilní sada, archiv vlastních sad</div>
             <div class="col-12 col-md-6"><i class="fas fa-laptop me-2 text-muted"></i><strong>Online tréninky:</strong> samostatné tréninky, média, výsledky a účtování</div>
             <div class="col-12 col-md-6"><i class="fas fa-calendar-alt me-2 text-muted"></i><strong>Kalendář:</strong> plánování, schvalování, Apple sync</div>
             <div class="col-12 col-md-6"><i class="fas fa-wallet me-2 text-muted"></i><strong>Platby:</strong> výzvy, stav úhrad, účtenky</div>
@@ -135,8 +139,8 @@ renderHeader('Návod pro trenéry', false, true);
     <div class="card-body">
         <ol class="mb-0">
             <li>Otevřete Profil a zkontrolujte vlastní údaje a heslo.</li>
-            <li>V Cvicích připravte nebo upravte cviky, které budete používat.</li>
-            <li>V Tréninkových sadách vytvořte minimálně 1 tréninkovou sadu pro začínajícího sportovce.</li>
+            <li>V Cvikách připravte nebo upravte vlastní cviky; případně využijte Databázi cviků, pokud k ní máte přístup.</li>
+            <li>V záložce Moje tréninkové sady vytvořte minimálně jednu vlastní tréninkovou sadu pro začínajícího sportovce, nebo použijte vhodnou globální sadu.</li>
             <li>V Sportovci založte nového sportovce.</li>
             <li>Po založení zkontrolujte, zda sportovec vyplnil zdravotní dotazník.</li>
             <li>V detailu sportovce spusťte první trénink nebo vložte minulý trénink.</li>
@@ -205,7 +209,7 @@ renderHeader('Návod pro trenéry', false, true);
     </div>
 </div>
 
-<div class="card border-0 shadow-sm mb-4">
+<div class="card border-0 shadow-sm mb-4" id="coach-exercises">
     <div class="card-header fw-semibold"><i class="fas fa-dumbbell me-2 text-warning"></i>3) Cviky: jak vytvořit a používat</div>
     <div class="card-body">
         <h6 class="fw-bold">Jak vytvořit nový cvik</h6>
@@ -225,30 +229,43 @@ renderHeader('Návod pro trenéry', false, true);
             <li>Pokud mažete, potvrďte dialog.</li>
             <li>Po úpravě ověřte, že se název/fotka správně zobrazuje i v tréninkových sadách.</li>
         </ol>
+
+        <h6 class="fw-bold mt-3">Databáze cviků a výběr do tréninkové sady</h6>
+        <ol>
+            <li>Pokud máte přístup, otevřete v menu Databázi cviků a hledejte podle názvu nebo svalové partie. Výsledky lze filtrovat také podle vybavení a obtížnosti.</li>
+            <li>Na stránce Databáze cviků kliknutím na fotografii otevřete její větší náhled.</li>
+            <li>Při vytváření nebo úpravě vlastní tréninkové sady klikněte u příslušné pozice na <strong>Vybrat z Databáze cviků</strong>. Vybraný cvik se vloží do této pozice; v případě potřeby jej odeberte nebo nahraďte.</li>
+        </ol>
     </div>
 </div>
 
-<div class="card border-0 shadow-sm mb-4">
+<div class="card border-0 shadow-sm mb-4" id="coach-workout-sets">
     <div class="card-header fw-semibold"><i class="fas fa-layer-group me-2 text-warning"></i>4) Tréninkové sady: kompletní postup vytvoření</div>
     <div class="card-body">
+        <h6 class="fw-bold">Jak se v Tréninkových sadách orientovat</h6>
+        <ul>
+            <li>Karta <strong>Flexibilní tréninková sada</strong> je samostatně nad záložkami. Je prázdná a slouží ke skládání tréninku za běhu; nelze ji archivovat.</li>
+            <li>Záložka <strong>Tréninkové sady</strong> obsahuje globální sady připravené administrátorem. Lze si prohlédnout jejich podrobnosti a použít je v tréninku, ale trenér je neupravuje.</li>
+            <li>Záložka <strong>Moje tréninkové sady</strong> obsahuje sady vytvořené trenérem. Vlastní aktivní sady lze upravovat, archivovat nebo obnovit.</li>
+            <li>Filtry Aktivní / Archiv / Vše se vztahují na zobrazenou kategorii. Archivovaná sada není nabízena pro nový trénink.</li>
+        </ul>
+
         <h6 class="fw-bold">Jak vytvořit novou tréninkovou sadu krok za krokem</h6>
         <ol>
             <li>V menu otevřete Tréninkové sady.</li>
-            <li>Klikněte na Přidat tréninkovou sadu.</li>
-            <li>Zadejte název tréninkové sady (např. Začátečník A, Redukce, Síla).</li>
-            <li>Postupně přidávejte cviky do tréninkové sady.</li>
-            <li>Nastavte pořadí cviků tak, jak mají jít v tréninku za sebou.</li>
-            <li>Uložte tréninkovou sadu.</li>
-            <li>Otevřete detail tréninkové sady a proveďte rychlou kontrolu pořadí a obsahu.</li>
+            <li>Otevřete záložku Moje tréninkové sady a klikněte na Nová tréninková sada.</li>
+            <li>Zadejte název (např. Začátečník A, Redukce nebo Síla); název je povinný.</li>
+            <li>Přidejte cviky v pořadí, v jakém se mají cvičit. Použijte vlastní/globální cvik z nabídky nebo tlačítko Databáze cviků, pokud je dostupné.</li>
+            <li>Pokud zapomenete název, upozornění se zobrazí u pole a okno zůstane otevřené včetně vybraných cviků.</li>
+            <li>Vytvořte sadu a zkontrolujte její obsah a pořadí v seznamu.</li>
         </ol>
 
         <h6 class="fw-bold mt-3">Jak upravit existující tréninkovou sadu</h6>
         <ol>
-            <li>V Tréninkových sadách otevřete konkrétní tréninkovou sadu.</li>
-            <li>Klikněte na Upravit.</li>
+            <li>V záložce Moje tréninkové sady otevřete konkrétní vlastní sadu a klikněte na Upravit.</li>
             <li>Přidejte nebo odeberte cvik, případně změňte pořadí.</li>
             <li>Uložte změny.</li>
-            <li>Zkontrolujte, že při spuštění tréninku se načítá nová verze tréninkové sady.</li>
+            <li>Globální sady se upravují pouze v administraci; vlastní změny dělejte ve své sadě.</li>
         </ol>
 
         <h6 class="fw-bold mt-3">Archivace tréninkových sad (nově)</h6>

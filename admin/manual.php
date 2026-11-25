@@ -158,6 +158,14 @@ renderAdminHeader('Návod pro SuperAdmin');
             <li>Před mazáním ověřte, zda nejsou položky navázané v aktivních datech.</li>
         </ol>
 
+        <h6 class="fw-bold mt-3">Globální tréninkové sady</h6>
+        <ol>
+            <li>Otevřete Globální tréninkové sady a zvolte vytvoření nové sady nebo úpravu existující.</li>
+            <li>Vyplňte název a popis, který trenérům vysvětlí, pro koho a k čemu je sada vhodná.</li>
+            <li>Vyberte cviky z nabídky globálních cviků, případně klikněte na <strong>Vybrat z Databáze cviků</strong>, vyhledejte cvik a přidejte ho do sady. Lze kombinovat oba zdroje.</li>
+            <li>Zkontrolujte vybrané cviky a uložte sadu. Trenéři ji najdou v záložce Tréninkové sady; mohou ji používat, ale neupravují ji.</li>
+        </ol>
+
         <h6 class="fw-bold mt-3">Sportoviště a import tréninků</h6>
         <ol>
             <li>Sportoviště držte normalizovaná, bez duplicitních názvů.</li>

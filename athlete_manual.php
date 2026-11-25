@@ -91,6 +91,7 @@ renderAthleteHeader('Návod pro sportovce', false, true);
             <a href="#athlete-profile" class="btn btn-outline-dark btn-sm">Profil</a>
             <a href="#athlete-health" class="btn btn-outline-dark btn-sm">Z. dotazník</a>
             <a href="#athlete-calendar" class="btn btn-outline-dark btn-sm">Kalendář</a>
+            <a href="#athlete-training" class="btn btn-outline-dark btn-sm">Tréninky</a>
             <a href="#athlete-online-training" class="btn btn-outline-dark btn-sm">Online tréninky</a>
             <a href="#athlete-food" class="btn btn-outline-dark btn-sm">Jídelníčky</a>
             <a href="#athlete-food-diary" class="btn btn-outline-dark btn-sm">Strava</a>
@@ -225,7 +226,8 @@ renderAthleteHeader('Návod pro sportovce', false, true);
 <div class="card border-0 shadow-sm mb-4" id="athlete-online-training">
     <div class="card-header fw-semibold"><i class="fas fa-laptop me-2 text-warning"></i>Online tréninky</div>
     <div class="card-body">
-        <p>Trenér může odesílat nové tréninkové sady během platného a uhrazeného časového předplatného. Jeho stav a datum konce najdete na dashboardu; 15 dní před koncem se zobrazí upozornění. Výzva k úhradě je v sekci Platby. Již obdržené tréninky můžete dokončit i po skončení předplatného.</p>
+        <p>Trenér může odesílat nové <strong>online tréninky</strong> během platného a uhrazeného časového předplatného. Jeho stav a datum konce najdete na dashboardu; 15 dní před koncem se zobrazí upozornění. Výzva k úhradě je v sekci Platby. Již obdržené tréninky můžete dokončit i po skončení předplatného.</p>
+        <p>Tréninkové sady jsou šablony, které spravuje trenér; nejsou to tréninky, které byste sami vybírali nebo upravovali. Odeslaný samostatný plán najdete v sekci Online tréninky.</p>
         <ol>
             <li>Na dashboardu nebo v Online trénincích otevřete nový trénink od trenéra.</li>
             <li>Nejdříve klikněte na Zahájit online trénink. Teprve potom můžete zapisovat váhu a opakování.</li>
@@ -259,7 +261,7 @@ renderAthleteHeader('Návod pro sportovce', false, true);
     </div>
 </div>
 
-<div class="card border-0 shadow-sm mb-4">
+<div class="card border-0 shadow-sm mb-4" id="athlete-training">
     <div class="card-header fw-semibold"><i class="fas fa-dumbbell me-2 text-warning"></i>4) Tréninky a detail tréninku</div>
     <div class="card-body">
         <h6 class="fw-bold">Jak zobrazit historii tréninků</h6>
