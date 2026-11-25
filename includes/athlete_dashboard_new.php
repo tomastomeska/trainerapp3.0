@@ -166,10 +166,25 @@ renderAthleteHeader('Profil sportovce', false, true, true);
         padding: 0.25rem 0.35rem;
         font-size: 0.75rem;
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2rem;
     }
 
     .athlete-mobile-payments-summary .athlete-mobile-summary-card__head .btn {
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2rem;
+    }
+
+    .athlete-calculator-card-header .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2rem;
     }
 
     .athlete-mobile-accordion .accordion-button,

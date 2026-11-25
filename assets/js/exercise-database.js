@@ -14,6 +14,9 @@
     var results = document.getElementById('exercise-results');
     var retryButton = document.getElementById('exercise-retry');
     var showMoreButton = document.getElementById('exercise-show-more');
+    var imageModal = document.getElementById('exercise-image-modal');
+    var imageModalTitle = document.getElementById('exercise-image-modal-title');
+    var imageModalImage = document.getElementById('exercise-image-modal-image');
     var pageSize = 24;
     var exercises = [];
     var shownCount = pageSize;
@@ -154,13 +157,13 @@
 
     function renderExercise(exercise) {
         var column = makeElement('div', 'col-12 col-md-6 col-xl-4');
-        var card = makeElement('article', 'card border-0 shadow-sm h-100');
+        var card = makeElement('article', 'card exercise-database-card');
         var body = makeElement('div', 'card-body d-flex flex-column');
         var headingText = exercise.name;
         if (exercise.nameCs) headingText += ' (' + exercise.nameCs + ')';
         var heading = makeElement('h2', 'h5 fw-bold mb-2', headingText);
         var tags = makeElement('div', 'd-flex flex-wrap gap-2 mb-3');
-        var imageFrame = makeElement('div', 'd-flex align-items-center justify-content-center bg-light border-bottom');
+        var imageFrame = makeElement('div', 'exercise-database-image-frame d-flex align-items-center justify-content-center bg-light border-bottom');
         imageFrame.style.height = '190px';
         var urls = imageUrls(exercise.images);
 
@@ -169,12 +172,22 @@
         }
 
         if (urls.length > 0) {
+            var imageButton = makeElement('button', 'exercise-database-image-button w-100 h-100 border-0 bg-transparent p-0');
+            imageButton.type = 'button';
+            imageButton.disabled = true;
+            imageButton.dataset.imageAlt = exercise.name;
+            imageButton.setAttribute('aria-label', 'Zobrazit obrázek cviku: ' + exercise.name);
+            imageButton.title = 'Zobrazit obrázek v plné velikosti';
             var image = makeElement('img', 'w-100 h-100');
             var imageIndex = 0;
             image.alt = exercise.name;
             image.loading = 'lazy';
             image.decoding = 'async';
-            image.style.objectFit = 'cover';
+            image.style.objectFit = 'contain';
+            image.onload = function () {
+                imageButton.dataset.imageSrc = image.currentSrc || image.src;
+                imageButton.disabled = false;
+            };
             image.onerror = function () {
                 imageIndex += 1;
                 if (imageIndex < urls.length) {
@@ -184,7 +197,8 @@
                 }
             };
             image.src = urls[imageIndex];
-            imageFrame.appendChild(image);
+            imageButton.appendChild(image);
+            imageFrame.appendChild(imageButton);
         } else {
             showImagePlaceholder();
         }
@@ -212,7 +226,7 @@
         body.appendChild(equipment);
         body.appendChild(level);
 
-        var details = makeElement('details', 'mt-auto border-top pt-3');
+        var details = makeElement('details', 'border-top pt-3');
         details.appendChild(makeElement('summary', 'fw-semibold', 'Postup cviku'));
         var translatedInstructions = exercise.instructionsCs.length > 0
             ? exercise.instructionsCs
@@ -273,6 +287,21 @@
         retryButton.classList.remove('d-none');
         showMoreButton.classList.add('d-none');
     }
+
+    results.addEventListener('click', function (event) {
+        var button = event.target.closest('.exercise-database-image-button');
+        if (!button || button.disabled || !button.dataset.imageSrc) return;
+
+        imageModalTitle.textContent = button.dataset.imageAlt + ' – obrázek';
+        imageModalImage.src = button.dataset.imageSrc;
+        imageModalImage.alt = button.dataset.imageAlt;
+        bootstrap.Modal.getOrCreateInstance(imageModal).show();
+    });
+
+    imageModal.addEventListener('hidden.bs.modal', function () {
+        imageModalImage.removeAttribute('src');
+        imageModalImage.alt = '';
+    });
 
     function loadExercises() {
         resultCount.textContent = 'Načítám místní databázi…';

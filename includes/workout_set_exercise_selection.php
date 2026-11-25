@@ -2,11 +2,8 @@
 require_once __DIR__ . '/exercise_database_access.php';
 require_once __DIR__ . '/exercise_database_catalog.php';
 
-function exerciseDatabaseSelectionName(PDO $pdo, int $coachId, string $catalogId): string
+function exerciseDatabaseCatalogSelectionName(string $catalogId): string
 {
-    if (!exerciseDatabaseAccessIsEnabled($pdo, $coachId)) {
-        throw new InvalidArgumentException('K výběru cviků z databáze nemáte platný přístup.');
-    }
     if (!preg_match('/^[A-Za-z0-9_-]+$/', $catalogId)) {
         throw new InvalidArgumentException('Vybraný cvik z databáze není platný.');
     }
@@ -28,6 +25,15 @@ function exerciseDatabaseSelectionName(PDO $pdo, int $coachId, string $catalogId
     }
 
     throw new InvalidArgumentException('Vybraný cvik již není v katalogu.');
+}
+
+function exerciseDatabaseSelectionName(PDO $pdo, int $coachId, string $catalogId): string
+{
+    if (!exerciseDatabaseAccessIsEnabled($pdo, $coachId)) {
+        throw new InvalidArgumentException('K výběru cviků z databáze nemáte platný přístup.');
+    }
+
+    return exerciseDatabaseCatalogSelectionName($catalogId);
 }
 
 function workoutSetExerciseRowsFromInput(

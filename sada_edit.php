@@ -20,7 +20,7 @@ $stmt->execute([$setId, $coachId]);
 $workoutSet = $stmt->fetch();
 if (!$workoutSet) {
     flash('error', 'Tréninková sada nenalezena.');
-    redirect(BASE_URL . '/sady.php');
+    redirect(BASE_URL . '/sady.php?tab=mine');
 }
 
 $error   = null;
@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     $pdo->commit();
                     flash('success', 'Tréninková sada byla upravena.');
-                    redirect(BASE_URL . '/sady.php');
+                    redirect(BASE_URL . '/sady.php?tab=mine');
                 } catch (Throwable $e) {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
@@ -134,7 +134,7 @@ renderHeader('Upravit tréninkovou sadu');
 ?>
 
 <div class="d-flex align-items-center gap-3 mb-4">
-    <a href="<?= BASE_URL ?>/sady.php" class="btn btn-outline-secondary btn-sm">
+    <a href="<?= BASE_URL ?>/sady.php?tab=mine" class="btn btn-outline-secondary btn-sm">
         <i class="fas fa-arrow-left me-1"></i>Zpět
     </a>
     <h2 class="mb-0"><i class="fas fa-edit me-2 text-warning"></i>Upravit tréninkovou sadu</h2>
@@ -236,7 +236,7 @@ renderHeader('Upravit tréninkovou sadu');
                 <button type="submit" class="btn btn-warning fw-bold">
                     <i class="fas fa-save me-1"></i>Uložit změny
                 </button>
-                <a href="<?= BASE_URL ?>/sady.php" class="btn btn-secondary">Zrušit</a>
+                <a href="<?= BASE_URL ?>/sady.php?tab=mine" class="btn btn-secondary">Zrušit</a>
             </div>
         </form>
     </div>

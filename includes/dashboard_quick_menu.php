@@ -157,8 +157,10 @@ function renderDashboardQuickMenu(string $role, int $userId, string $tiles): voi
                                 <input class="form-check-input m-0" type="checkbox" name="items[]" value="<?= h($key) ?>"<?= in_array($key, $selected, true) ? ' checked' : '' ?>>
                                 <?= h($catalog[$key]) ?>
                             </label>
-                            <button type="button" class="btn btn-outline-secondary btn-sm" data-menu-move="-1" aria-label="<?= h('Posunout nahoru: ' . $catalog[$key]) ?>"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm" data-menu-move="1" aria-label="<?= h('Posunout dolů: ' . $catalog[$key]) ?>"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>
+                            <div class="quick-menu-editor-move-controls">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-menu-move="-1" aria-label="<?= h('Posunout nahoru: ' . $catalog[$key]) ?>"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-menu-move="1" aria-label="<?= h('Posunout dolů: ' . $catalog[$key]) ?>"><i class="fas fa-arrow-down" aria-hidden="true"></i></button>
+                            </div>
                         </li>
                         <?php endforeach; ?>
                     </ul>

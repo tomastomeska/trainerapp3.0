@@ -27,6 +27,47 @@ renderHeader('Databáze cviků');
     <div class="small">Počítá se s tím, že cviky z databáze cviků bude možné přidávat do tréninkových sad.</div>
 </div>
 
+<style>
+    #exercise-results .exercise-database-card {
+        overflow: hidden;
+        border: 1px solid #c1cddb;
+        border-radius: 14px;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.096);
+    }
+
+    #exercise-results .exercise-database-image-frame {
+        padding-top: 8px;
+        background-color: #fff !important;
+    }
+
+    #exercise-results .exercise-database-image-button {
+        color: inherit;
+        font: inherit;
+        cursor: zoom-in;
+    }
+
+    #exercise-results .exercise-database-image-button:disabled {
+        cursor: default;
+    }
+
+    #exercise-results .exercise-database-image-button:focus-visible {
+        outline: 3px solid #7c3aed;
+        outline-offset: -3px;
+    }
+
+    #exercise-image-modal .modal-dialog {
+        max-width: min(96vw, 1280px);
+    }
+
+    #exercise-image-modal-image {
+        max-width: 100%;
+        max-height: calc(100vh - 8rem);
+        width: auto;
+        height: auto;
+        object-fit: contain;
+    }
+</style>
+
 <section id="exerciseDatabase"
          data-source-url="<?= BASE_URL ?>/exercise_database_catalog_data.php"
          data-image-base-url="<?= BASE_URL ?>/data/exercise-database/images/"
@@ -69,13 +110,28 @@ renderHeader('Databáze cviků');
             <i class="fas fa-rotate-right me-1"></i>Zkusit znovu
         </button>
     </div>
-    <div id="exercise-results" class="row g-3" aria-live="polite"></div>
+    <div id="exercise-results" class="row g-3 align-items-start" aria-live="polite"></div>
     <div class="text-center mt-4">
         <button type="button" class="btn btn-outline-primary d-none" id="exercise-show-more">
             Zobrazit další cviky
         </button>
     </div>
 </section>
+
+<div class="modal fade" id="exercise-image-modal" tabindex="-1"
+     aria-labelledby="exercise-image-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0">
+                <h2 class="modal-title fs-6" id="exercise-image-modal-title"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavřít"></button>
+            </div>
+            <div class="modal-body pt-2 text-center">
+                <img id="exercise-image-modal-image" class="img-fluid" alt="">
+            </div>
+        </div>
+    </div>
+</div>
 
 <div class="small text-muted border-top mt-5 pt-3">
     Zdroj lokálně uložených cviků a obrázků:
@@ -84,5 +140,5 @@ renderHeader('Databáze cviků');
     Katalog, překlady i obrázky se načítají z této instalace; vyhledávací dotaz neopouští vaše zařízení.
 </div>
 
-<script src="<?= BASE_URL ?>/assets/js/exercise-database.js?v=3" defer></script>
+<script src="<?= BASE_URL ?>/assets/js/exercise-database.js?v=5" defer></script>
 <?php renderFooter(); ?>

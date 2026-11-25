@@ -152,6 +152,8 @@
     }
 
     function render() {
+        if (!loaded) return;
+
         var matches = filtered();
         var visible = matches.slice(0, visibleCount);
         results.replaceChildren();

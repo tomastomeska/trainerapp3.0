@@ -178,7 +178,11 @@ renderHeader('Tréninkové sady');
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Název tréninkové sady <span class="text-danger">*</span></label>
                         <input type="text" name="name" class="form-control"
-                               placeholder="např. Začátečník A, Push Day, Horní tělo..." required>
+                               placeholder="např. Začátečník A, Push Day, Horní tělo..." required
+                               aria-describedby="add-set-name-feedback" aria-invalid="false">
+                        <div id="add-set-name-feedback" class="invalid-feedback" aria-live="polite">
+                            Zadejte název tréninkové sady.
+                        </div>
                     </div>
                     <div class="mb-2">
                         <label class="form-label fw-semibold">Cviky v tréninkové sadě</label>
@@ -370,6 +374,23 @@ function updateRemoveButtons() {
 
 document.querySelectorAll('.exercise-slot').forEach(function(slot) {
     initCustomSelect(slot.querySelector('.exercise-select'));
+});
+
+var addSetForm = document.querySelector('#addSetModal form');
+var setNameInput = addSetForm.querySelector('input[name="name"]');
+setNameInput.addEventListener('input', function() {
+    if (setNameInput.value.trim() !== '') {
+        setNameInput.classList.remove('is-invalid');
+        setNameInput.setAttribute('aria-invalid', 'false');
+    }
+});
+addSetForm.addEventListener('submit', function(event) {
+    if (setNameInput.value.trim() === '') {
+        event.preventDefault();
+        setNameInput.classList.add('is-invalid');
+        setNameInput.setAttribute('aria-invalid', 'true');
+        setNameInput.focus();
+    }
 });
 </script>
 <?php endif; ?>

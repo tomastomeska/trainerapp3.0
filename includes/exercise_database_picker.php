@@ -1,6 +1,7 @@
 <?php
-function renderExerciseDatabasePicker(): void
+function renderExerciseDatabasePicker(?string $sourceUrl = null): void
 {
+    $sourceUrl = $sourceUrl ?? (BASE_URL . '/exercise_database_catalog_data.php');
     ?>
     <div class="modal fade" id="exerciseDatabasePickerModal" tabindex="-1" aria-labelledby="exerciseDatabasePickerTitle" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -10,7 +11,7 @@ function renderExerciseDatabasePicker(): void
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Zavřít"></button>
                 </div>
                 <div class="modal-body" id="exerciseDatabasePicker"
-                     data-source-url="<?= h(BASE_URL . '/exercise_database_catalog_data.php') ?>"
+                     data-source-url="<?= h($sourceUrl) ?>"
                      data-image-base-url="<?= h(BASE_URL . '/data/exercise-database/images/') ?>">
                     <div class="row g-2 mb-3">
                         <div class="col-12 col-lg-5">
@@ -39,6 +40,6 @@ function renderExerciseDatabasePicker(): void
             </div>
         </div>
     </div>
-    <script src="<?= h(BASE_URL . '/assets/js/exercise-database-picker.js?v=1') ?>" defer></script>
+    <script src="<?= h(BASE_URL . '/assets/js/exercise-database-picker.js?v=2') ?>" defer></script>
     <?php
 }

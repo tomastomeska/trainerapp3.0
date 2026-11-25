@@ -7,7 +7,7 @@ requireLogin();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verifyCsrf($_POST['csrf_token'] ?? '')) {
     flash('danger', 'Neplatný požadavek.');
-    redirect(BASE_URL . '/sady.php');
+    redirect(BASE_URL . '/sady.php?tab=mine');
 }
 
 $coachId = getCurrentCoachId();
@@ -15,7 +15,7 @@ $pdo = getDB();
 $name = trim((string)($_POST['name'] ?? ''));
 if ($name === '') {
     flash('danger', 'Zadejte název tréninkové sady.');
-    redirect(BASE_URL . '/sady.php');
+    redirect(BASE_URL . '/sady.php?tab=mine');
 }
 
 $items = [];
@@ -28,7 +28,7 @@ try {
     );
 } catch (InvalidArgumentException $e) {
     flash('danger', $e->getMessage());
-    redirect(BASE_URL . '/sady.php');
+    redirect(BASE_URL . '/sady.php?tab=mine');
 }
 
 $pdo->beginTransaction();
@@ -52,4 +52,4 @@ try {
     flash('danger', 'Chyba při vytváření tréninkové sady.');
 }
 
-redirect(BASE_URL . '/sady.php');
+redirect(BASE_URL . '/sady.php?tab=mine');
