@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
         $survey = surveyFetchById($pdo, $surveyId);
         $response = $survey ? surveyFetchResponse($pdo, $surveyId, $surveyUserRole, $surveyUserId) : null;
 
-        if (!$survey || $survey['status'] !== 'published' || ($survey['expires_at'] !== null && strtotime((string)$survey['expires_at']) < time())) {
+        if (!$survey || $survey['status'] !== 'published' || surveyIsClosed($survey)) {
             $error = 'Toto šetření už není aktivní.';
         } elseif (!surveyAudienceMatches((string)$survey['audience'], $surveyUserRole)) {
             $error = 'K tomuto šetření nemáte přístup.';
@@ -84,6 +84,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submi
 }
 
 $surveys = surveyFetchForUser($pdo, $surveyUserRole, $surveyUserId, true);
+$surveyFilter = is_string($_GET['filter'] ?? null) ? $_GET['filter'] : 'active';
+if (!in_array($surveyFilter, ['active', 'completed', 'archive'], true)) {
+    $surveyFilter = 'active';
+}
+$surveyNow = time();
+$filteredSurveys = array_filter($surveys, static fn(array $survey): bool => surveyListCategory($survey, $surveyNow) === $surveyFilter);
 $selectedSurvey = $surveyId > 0 ? surveyFetchById($pdo, $surveyId) : null;
 if ($selectedSurvey && (!in_array($selectedSurvey['status'], ['published', 'ended'], true)
     || !surveyAudienceMatches((string)$selectedSurvey['audience'], $surveyUserRole))) {
@@ -91,7 +97,7 @@ if ($selectedSurvey && (!in_array($selectedSurvey['status'], ['published', 'ende
     $error = 'Toto šetření není dostupné.';
 }
 $selectedResponse = $selectedSurvey ? surveyFetchResponse($pdo, $surveyId, $surveyUserRole, $surveyUserId) : null;
-$selectedSurveyClosed = $selectedSurvey && ($selectedSurvey['status'] === 'ended' || ($selectedSurvey['expires_at'] !== null && strtotime((string)$selectedSurvey['expires_at']) < time()));
+$selectedSurveyClosed = $selectedSurvey && surveyIsClosed($selectedSurvey, $surveyNow);
 $selectedSurveyRequiresSubmit = $selectedSurvey && (
     $selectedSurvey['survey_type'] !== 'poll'
     || count(array_filter($selectedSurvey['questions'], static fn(array $question): bool => $question['question_type'] === 'textarea')) > 0
@@ -180,9 +186,18 @@ if ($isAthlete) {
 </div>
 <?php endif; ?>
 
+<?php if (surveySchemaAvailable($pdo)): ?>
+<nav class="nav nav-pills flex-wrap gap-2 mb-3" aria-label="Kategorie anket a dotazníků">
+    <?php foreach (['active' => 'Aktivní nevyplněné', 'completed' => 'Vyplněné', 'archive' => 'Archiv'] as $filter => $label): ?>
+    <a class="nav-link <?= $surveyFilter === $filter ? 'active' : '' ?>" href="?filter=<?= h($filter) ?>"<?= $surveyFilter === $filter ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>
+    <?php endforeach; ?>
+</nav>
+<?php if (!$filteredSurveys): ?>
+<p class="text-muted"><?= $surveyFilter === 'active' ? 'Nemáte žádné aktivní nevyplněné ankety ani dotazníky.' : ($surveyFilter === 'completed' ? 'Nemáte žádné aktivní vyplněné ankety ani dotazníky.' : 'Archiv je prázdný.') ?></p>
+<?php endif; ?>
 <div class="row g-3">
-<?php foreach ($surveys as $survey): ?>
-    <?php $isEnded = $survey['status'] === 'ended' || ($survey['expires_at'] !== null && strtotime((string)$survey['expires_at']) < time()); ?>
+<?php foreach ($filteredSurveys as $survey): ?>
+    <?php $isEnded = surveyIsClosed($survey, $surveyNow); ?>
     <div class="col-md-6 col-xl-4">
         <div class="card border-0 shadow-sm h-100 <?= !$survey['response_id'] && !$isEnded ? 'survey-pending' : '' ?>">
             <div class="card-body">
@@ -191,13 +206,14 @@ if ($isAthlete) {
                 <?php if ($survey['description']): ?><p class="text-muted small"><?= h($survey['description']) ?></p><?php endif; ?>
                 <div class="d-flex justify-content-between align-items-center mt-3">
                     <span class="small text-muted"><?= $survey['response_id'] ? 'Vyplněno' : ($isEnded ? 'Ukončeno' : 'Čeká na vyplnění') ?></span>
-                    <a href="?id=<?= (int)$survey['id'] ?>" class="btn btn-sm <?= $survey['response_id'] || $isEnded ? 'btn-outline-secondary' : 'btn-warning' ?>">Zobrazit</a>
+                    <a href="?filter=<?= h($surveyFilter) ?>&amp;id=<?= (int)$survey['id'] ?>" class="btn btn-sm <?= $survey['response_id'] || $isEnded ? 'btn-outline-secondary' : 'btn-warning' ?>">Zobrazit</a>
                 </div>
             </div>
         </div>
     </div>
 <?php endforeach; ?>
 </div>
+<?php endif; ?>
 <style>.survey-pending{animation:surveyPulse 1.6s ease-in-out infinite}@keyframes surveyPulse{0%,100%{box-shadow:0 .125rem .25rem rgba(0,0,0,.075)}50%{box-shadow:0 0 0 .28rem rgba(255,193,7,.22)}}</style>
 <script>
 document.querySelectorAll('form input[name^="answer["]').forEach((input) => {

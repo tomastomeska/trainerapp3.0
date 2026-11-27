@@ -95,7 +95,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($published) {
                 try {
                     sendSurveyNotificationEmails($pdo, $surveyId, (string)$published['title'], (string)$published['survey_type'], (string)$published['audience']);
-                    processEmailNotificationQueue(200, 'survey_notification');
                 } catch (Throwable $e) {
                     error_log('Survey publish notification error: ' . $e->getMessage());
                 }
@@ -205,7 +204,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     pushContentNotify($pdo, 'survey', $newSurveyId);
                     try {
                         sendSurveyNotificationEmails($pdo, $newSurveyId, $title, $surveyType, $audience);
-                        processEmailNotificationQueue(200, 'survey_notification');
                     } catch (Throwable $e) {
                         error_log('Survey create notification error: ' . $e->getMessage());
                     }

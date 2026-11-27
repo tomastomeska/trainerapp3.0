@@ -230,7 +230,7 @@ renderHeader('Tréninkové sady', false, true);
         <div class="card-body text-center py-5">
             <div class="display-3 text-muted mb-3">📋</div>
             <?php if ($tab === 'global'): ?>
-                <h4 class="text-muted">Zatím nejsou dostupné žádné globální tréninkové sady</h4>
+                <h4 class="text-muted">Zatím nejsou dostupné žádné TrainerApp sady</h4>
             <?php else: ?>
                 <h4 class="text-muted">Zatím nemáte žádné vlastní tréninkové sady</h4>
                 <?php if ($canCreateSet): ?>

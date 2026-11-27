@@ -410,6 +410,18 @@ $stmtSets = $pdo->prepare(
 );
 $stmtSets->execute([$coachId]);
 $workoutSets = $stmtSets->fetchAll();
+$flexibleWorkoutSet = null;
+$trainerAppWorkoutSets = [];
+$myWorkoutSets = [];
+foreach ($workoutSets as $workoutSet) {
+    if (($workoutSet['name'] ?? '') === 'Flexibilní sada') {
+        $flexibleWorkoutSet = $workoutSet;
+    } elseif (!empty($workoutSet['is_global'])) {
+        $trainerAppWorkoutSets[] = $workoutSet;
+    } else {
+        $myWorkoutSets[] = $workoutSet;
+    }
+}
 
 $activeTrainingStmt = $pdo->prepare(
         'SELECT ts.id, ts.paired_session_id, ts.started_at
@@ -506,6 +518,96 @@ renderHeader(h($athleteDisplayName), true, true);
         transform: none;
     }
 
+    #training-history .athlete-training-history-table {
+        width: 100%;
+        min-width: 0;
+        table-layout: fixed;
+    }
+
+    #training-history {
+        container-name: training-history;
+        container-type: inline-size;
+    }
+
+    #training-history .athlete-training-history-table th,
+    #training-history .athlete-training-history-table td {
+        padding: .4rem .35rem;
+        vertical-align: middle;
+    }
+
+    #training-history .athlete-training-history-table th {
+        white-space: nowrap;
+    }
+
+    #training-history .athlete-training-history-table th:nth-child(1),
+    #training-history .athlete-training-history-table td:nth-child(1) { width: 32px; }
+    #training-history .athlete-training-history-table th:nth-child(2),
+    #training-history .athlete-training-history-table td:nth-child(2) { width: 94px; }
+    #training-history .athlete-training-history-table th:nth-child(3),
+    #training-history .athlete-training-history-table td:nth-child(3) { display: table-cell; }
+    #training-history .athlete-training-history-table th:nth-child(4),
+    #training-history .athlete-training-history-table td:nth-child(4) { width: 100px; }
+    #training-history .athlete-training-history-table th:nth-child(5),
+    #training-history .athlete-training-history-table td:nth-child(5) { width: 48px; }
+    #training-history .athlete-training-history-table th:nth-child(6),
+    #training-history .athlete-training-history-table td:nth-child(6) { width: 90px; }
+    #training-history .athlete-training-history-table th:nth-child(7),
+    #training-history .athlete-training-history-table td:nth-child(7) { width: 42px; }
+    #training-history .athlete-training-history-table th:nth-child(8),
+    #training-history .athlete-training-history-table td:nth-child(8) { width: 76px; }
+
+    #training-history .athlete-training-history-table td:nth-child(4) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #training-history .training-history-set-name {
+        display: inline-block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    #training-history .training-history-date-compact {
+        display: none;
+    }
+
+    #training-history .training-history-status {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: .15rem;
+    }
+
+    #training-history .training-history-status .badge {
+        white-space: nowrap;
+    }
+
+    #training-history .training-history-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: .2rem;
+        white-space: nowrap;
+    }
+
+    #training-history .training-history-actions .btn {
+        min-width: 29px;
+        min-height: 29px;
+        padding: .2rem .35rem;
+    }
+
+    @container training-history (max-width: 760px) {
+        #training-history .athlete-training-history-table th:nth-child(4),
+        #training-history .athlete-training-history-table td:nth-child(4),
+        #training-history .athlete-training-history-table th:nth-child(7),
+        #training-history .athlete-training-history-table td:nth-child(7) {
+            display: none;
+        }
+    }
+
     #athlete-detail-page .btn:not(.btn-close) i {
         color: #b78100;
     }
@@ -600,29 +702,33 @@ renderHeader(h($athleteDisplayName), true, true);
 
     #athlete-detail-page .page-header > .athlete-detail-actions {
         flex: 1 1 100%;
-        flex-direction: row;
-        flex-wrap: nowrap;
-        align-items: center;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
         width: 100%;
         min-width: 0;
         margin-left: 0 !important;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
+        overflow: visible;
     }
 
     #athlete-detail-page .athlete-detail-actions > a,
     #athlete-detail-page .athlete-detail-actions > form {
-        flex: 1 0 auto;
-        width: auto;
+        flex: none;
+        width: 100%;
+        min-width: 0;
     }
 
     #athlete-detail-page .athlete-detail-actions > form {
-        display: inline-flex;
+        display: flex;
     }
 
+    #athlete-detail-page .athlete-detail-actions > a,
     #athlete-detail-page .athlete-detail-actions > form > .btn {
-        flex: 1 1 auto;
-        width: auto;
+        flex: none;
+        width: 100%;
+        white-space: normal;
+        line-height: 1.2;
+        text-align: center;
     }
 
     @media (min-width: 768px) {
@@ -644,6 +750,51 @@ renderHeader(h($athleteDisplayName), true, true);
 
         .athlete-detail-card-header-actions .btn {
             flex: 1 1 auto;
+        }
+
+        #training-history .table-responsive > .athlete-training-history-table {
+            min-width: 0 !important;
+            width: 100%;
+        }
+
+        #training-history .athlete-training-history-table thead,
+        #training-history .athlete-training-history-table th:nth-child(4),
+        #training-history .athlete-training-history-table td:nth-child(4),
+        #training-history .athlete-training-history-table th:nth-child(7),
+        #training-history .athlete-training-history-table td:nth-child(7) {
+            display: none;
+        }
+
+        #training-history .athlete-training-history-table th:nth-child(1),
+        #training-history .athlete-training-history-table td:nth-child(1) { width: 28px; }
+        #training-history .athlete-training-history-table th:nth-child(2),
+        #training-history .athlete-training-history-table td:nth-child(2) { width: 62px; }
+        #training-history .athlete-training-history-table th:nth-child(5),
+        #training-history .athlete-training-history-table td:nth-child(5) { width: 34px; }
+        #training-history .athlete-training-history-table th:nth-child(6),
+        #training-history .athlete-training-history-table td:nth-child(6) { width: 82px; }
+        #training-history .athlete-training-history-table th:nth-child(8),
+        #training-history .athlete-training-history-table td:nth-child(8) { width: 72px; }
+
+        #training-history .training-history-date-full {
+            display: none;
+        }
+
+        #training-history .training-history-date-compact {
+            display: inline;
+        }
+
+        #training-history .athlete-training-history-table td {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    @media (max-width: 380px) {
+        #training-history .athlete-training-history-table th:nth-child(5),
+        #training-history .athlete-training-history-table td:nth-child(5) {
+            display: none;
         }
     }
 </style>
@@ -750,46 +901,64 @@ renderHeader(h($athleteDisplayName), true, true);
                 <a href="<?= BASE_URL ?>/exercises.php" class="alert-link">cviky</a>.
             </div>
             <?php else: ?>
-            <form action="<?= BASE_URL ?>/training_start.php" method="post" id="startTrainingForm"<?= $activeTraining ? ' onsubmit="return openActiveTrainingWarning();"' : '' ?>>
-                <?= csrfField() ?>
-                <input type="hidden" name="athlete_id" value="<?= $athleteId ?>">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold" for="workout_set_id">Vyberte tréninkovou sadu</label>
-                    <select name="workout_set_id" id="workout_set_id" class="form-select" required>
-                        <option value="">– vyberte tréninkovou sadu –</option>
-                        <?php foreach ($workoutSets as $ws): ?>
-                        <?php
-                            $namesPreview = '';
-                            if (!empty($ws['exercise_names'])) {
-                                $namesArr = array_filter(array_map('trim', explode(',', (string)$ws['exercise_names'])), fn($n) => $n !== '');
-                                $previewCount = 4;
-                                if (count($namesArr) > $previewCount) {
-                                    $namesPreview = implode(', ', array_slice($namesArr, 0, $previewCount)) . ' a další ' . (count($namesArr) - $previewCount);
-                                } else {
-                                    $namesPreview = implode(', ', $namesArr);
-                                }
-                                if (mb_strlen($namesPreview) > 70) {
-                                    $namesPreview = rtrim(mb_substr($namesPreview, 0, 70)) . '…';
-                                }
-                            }
-                        ?>
-                        <option value="<?= $ws['id'] ?>">
-                            <?= !empty($ws['is_global']) ? 'Globální: ' : '' ?><?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?>
-                            (<?= $ws['exercise_count'] ?> <?= $ws['exercise_count'] === 1 ? 'cvik' : ($ws['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)
-                            <?php if ($ws['name'] === 'Flexibilní sada'): ?>
-                                – přidávání cviků během tréninku
-                            <?php endif; ?>
-                            <?php if ($namesPreview !== ''): ?>
-                                – <?= h($namesPreview) ?>
-                            <?php endif; ?>
-                        </option>
-                        <?php endforeach; ?>
-                    </select>
+            <div class="row g-3 align-items-end">
+                <?php if ($flexibleWorkoutSet): ?>
+                <div class="col-12 col-md-4">
+                    <form action="<?= BASE_URL ?>/training_start.php" method="post"<?= $activeTraining ? ' onsubmit="return openActiveTrainingWarning();"' : '' ?>>
+                        <?= csrfField() ?>
+                        <input type="hidden" name="athlete_id" value="<?= $athleteId ?>">
+                        <input type="hidden" name="workout_set_id" value="<?= (int)$flexibleWorkoutSet['id'] ?>">
+                        <button type="submit" class="btn btn-warning fw-bold w-100">
+                            <i class="fas fa-play me-1"></i>Flexibilní sada
+                        </button>
+                    </form>
                 </div>
-                <button type="submit" class="btn btn-warning fw-bold">
-                    <i class="fas fa-play me-1"></i>Zahájit trénink
-                </button>
-            </form>
+                <?php endif; ?>
+                <?php foreach ([
+                    ['id' => 'trainerapp', 'label' => 'TrainerApp sady', 'sets' => $trainerAppWorkoutSets],
+                    ['id' => 'mine', 'label' => 'Moje sady', 'sets' => $myWorkoutSets],
+                ] as $setGroup): ?>
+                <div class="col-12 col-md-4">
+                    <form action="<?= BASE_URL ?>/training_start.php" method="post"<?= $activeTraining ? ' onsubmit="return openActiveTrainingWarning();"' : '' ?>>
+                        <?= csrfField() ?>
+                        <input type="hidden" name="athlete_id" value="<?= $athleteId ?>">
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold" for="workout_set_id_<?= $setGroup['id'] ?>"><?= h($setGroup['label']) ?></label>
+                            <select name="workout_set_id" id="workout_set_id_<?= $setGroup['id'] ?>" class="form-select"<?= $setGroup['sets'] ? ' required' : ' disabled' ?>>
+                                <option value=""><?= $setGroup['sets'] ? '– vyberte sadu –' : 'Žádné dostupné sady' ?></option>
+                                <?php foreach ($setGroup['sets'] as $ws): ?>
+                                <?php
+                                    $namesPreview = '';
+                                    if (!empty($ws['exercise_names'])) {
+                                        $namesArr = array_filter(array_map('trim', explode(',', (string)$ws['exercise_names'])), fn($n) => $n !== '');
+                                        $previewCount = 4;
+                                        if (count($namesArr) > $previewCount) {
+                                            $namesPreview = implode(', ', array_slice($namesArr, 0, $previewCount)) . ' a další ' . (count($namesArr) - $previewCount);
+                                        } else {
+                                            $namesPreview = implode(', ', $namesArr);
+                                        }
+                                        if (mb_strlen($namesPreview) > 70) {
+                                            $namesPreview = rtrim(mb_substr($namesPreview, 0, 70)) . '…';
+                                        }
+                                    }
+                                ?>
+                                <option value="<?= (int)$ws['id'] ?>">
+                                    <?= h($ws['name']) ?>
+                                    (<?= $ws['exercise_count'] ?> <?= $ws['exercise_count'] === 1 ? 'cvik' : ($ws['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)
+                                    <?php if ($namesPreview !== ''): ?>
+                                        – <?= h($namesPreview) ?>
+                                    <?php endif; ?>
+                                </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-outline-warning fw-bold w-100"<?= $setGroup['sets'] ? '' : ' disabled' ?>>
+                            <i class="fas fa-play me-1"></i>Zahájit trénink
+                        </button>
+                    </form>
+                </div>
+                <?php endforeach; ?>
+            </div>
             <?php endif; ?>
         </div>
     </div>
@@ -1520,7 +1689,7 @@ function openActiveTrainingWarning() {
             <i class="fas fa-inbox fa-2x mb-2"></i><br>Zatím žádné tréninky.
         </div>
         <?php else: ?>
-        <div class="d-flex justify-content-end gap-2 p-3 border-bottom">
+        <div class="d-flex justify-content-end gap-2 p-2 border-bottom">
             <button type="button" class="btn btn-outline-dark btn-sm" id="toggleSelectTrainings">
                 <i class="fas fa-check-square me-1"></i>Označit vše
             </button>
@@ -1532,11 +1701,11 @@ function openActiveTrainingWarning() {
             <?= csrfField() ?>
             <input type="hidden" name="redirect_to" value="<?= h(BASE_URL . '/athlete_detail.php?id=' . $athleteId) ?>">
 
-            <div class="p-3 border-bottom bg-light">
+            <div class="p-2 border-bottom bg-light">
                 <strong>Aktuální měsíc (<?= date('m/Y') ?>)</strong>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover mb-0 align-middle table-sessions" id="currentMonthTrainingsTable">
+                <table class="table table-sm table-hover mb-0 align-middle table-sessions athlete-training-history-table no-mobile-stack" id="currentMonthTrainingsTable">
                     <thead class="table-light">
                         <tr>
                             <th class="text-center" style="width:42px;">
@@ -1563,13 +1732,15 @@ function openActiveTrainingWarning() {
                                 <input class="form-check-input training-bulk-check" type="checkbox" name="session_ids[]" value="<?= (int)$s['id'] ?>">
                             </td>
                             <td>
-                                <strong><?= formatDate($s['started_at']) ?></strong>
+                                <strong class="training-history-date-full"><?= formatDate($s['started_at']) ?></strong>
+                                <strong class="training-history-date-compact" title="<?= h(formatDate($s['started_at'])) ?>"><?= date('d.m.', strtotime($s['started_at'])) ?></strong>
                                 <br><small class="text-muted"><?= date('H:i', strtotime($s['started_at'])) ?></small>
                             </td>
-                            <td><span class="badge bg-secondary fs-6"><?= h($s['set_name']) ?></span></td>
+                            <td><span class="badge bg-secondary training-history-set-name"><?= h($s['set_name']) ?></span></td>
                             <td class="text-muted"><?= $s['location'] ? h($s['location']) : '–' ?></td>
                             <td class="text-center"><?= $s['total_series'] ?></td>
                             <td>
+                                <div class="training-history-status">
                                 <?php if ($s['completed_at']): ?>
                                 <span class="badge bg-success">Dokončeno</span>
                                 <?php else: ?>
@@ -1580,6 +1751,7 @@ function openActiveTrainingWarning() {
                                     <i class="fas fa-people-group me-1"></i>Párový
                                 </span>
                                 <?php endif; ?>
+                                </div>
                             </td>
                             <td class="text-center">
                                 <?php if (!empty($s['training_photo'])): ?>
@@ -1587,28 +1759,30 @@ function openActiveTrainingWarning() {
                                    title="Zobrazit fotografii">
                                     <img src="<?= h(photoUrl($s['training_photo'], 'trainings')) ?>"
                                          alt="foto"
-                                         style="width:44px;height:44px;object-fit:cover;border-radius:6px;border:2px solid #ffc107">
+                                         style="width:34px;height:34px;object-fit:cover;border-radius:6px;border:2px solid #ffc107">
                                 </a>
                                 <?php else: ?>
                                 <span class="text-muted">–</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end">
+                            <td>
+                                <div class="training-history-actions">
                                 <?php if (!$s['completed_at']): ?>
                                 <a href="<?= BASE_URL ?>/training_session.php?id=<?= $s['id'] ?>"
-                                   class="btn btn-warning btn-sm">
-                                    <i class="fas fa-play me-1"></i>Pokračovat
+                                   class="btn btn-warning btn-sm" title="Pokračovat v tréninku" aria-label="Pokračovat v tréninku">
+                                    <i class="fas fa-play"></i>
                                 </a>
                                 <?php else: ?>
                                 <a href="<?= BASE_URL ?>/training_detail.php?id=<?= $s['id'] ?>"
-                                   class="btn btn-outline-dark btn-sm">
-                                    <i class="fas fa-eye me-1"></i>Detail
+                                   class="btn btn-outline-dark btn-sm" title="Detail tréninku" aria-label="Detail tréninku">
+                                    <i class="fas fa-eye"></i>
                                 </a>
                                 <?php endif; ?>
                                 <button type="button" class="btn btn-outline-danger btn-sm"
-                                        onclick="deleteSingleTraining(<?= (int)$s['id'] ?>)" title="Smazat trénink">
+                                        onclick="deleteSingleTraining(<?= (int)$s['id'] ?>)" title="Smazat trénink" aria-label="Smazat trénink">
                                     <i class="fas fa-trash"></i>
                                 </button>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -1621,13 +1795,15 @@ function openActiveTrainingWarning() {
                                 <input class="form-check-input training-bulk-check" type="checkbox" name="session_ids[]" value="<?= (int)$s['id'] ?>">
                             </td>
                             <td>
-                                <strong><?= formatDate($s['started_at']) ?></strong>
+                                <strong class="training-history-date-full"><?= formatDate($s['started_at']) ?></strong>
+                                <strong class="training-history-date-compact" title="<?= h(formatDate($s['started_at'])) ?>"><?= date('d.m.', strtotime($s['started_at'])) ?></strong>
                                 <br><small class="text-muted"><?= date('H:i', strtotime($s['started_at'])) ?></small>
                             </td>
-                            <td><span class="badge bg-secondary fs-6"><?= h($s['set_name']) ?></span></td>
+                            <td><span class="badge bg-secondary training-history-set-name"><?= h($s['set_name']) ?></span></td>
                             <td class="text-muted"><?= $s['location'] ? h($s['location']) : '–' ?></td>
                             <td class="text-center"><?= $s['total_series'] ?></td>
                             <td>
+                                <div class="training-history-status">
                                 <?php if ($s['completed_at']): ?>
                                 <span class="badge bg-success">Dokončeno</span>
                                 <?php else: ?>
@@ -1638,6 +1814,7 @@ function openActiveTrainingWarning() {
                                     <i class="fas fa-people-group me-1"></i>Párový
                                 </span>
                                 <?php endif; ?>
+                                </div>
                             </td>
                             <td class="text-center">
                                 <?php if (!empty($s['training_photo'])): ?>
@@ -1645,28 +1822,30 @@ function openActiveTrainingWarning() {
                                    title="Zobrazit fotografii">
                                     <img src="<?= h(photoUrl($s['training_photo'], 'trainings')) ?>"
                                          alt="foto"
-                                         style="width:44px;height:44px;object-fit:cover;border-radius:6px;border:2px solid #ffc107">
+                                         style="width:34px;height:34px;object-fit:cover;border-radius:6px;border:2px solid #ffc107">
                                 </a>
                                 <?php else: ?>
                                 <span class="text-muted">–</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end">
+                            <td>
+                                <div class="training-history-actions">
                                 <?php if (!$s['completed_at']): ?>
                                 <a href="<?= BASE_URL ?>/training_session.php?id=<?= $s['id'] ?>"
-                                   class="btn btn-warning btn-sm">
-                                    <i class="fas fa-play me-1"></i>Pokračovat
+                                   class="btn btn-warning btn-sm" title="Pokračovat v tréninku" aria-label="Pokračovat v tréninku">
+                                    <i class="fas fa-play"></i>
                                 </a>
                                 <?php else: ?>
                                 <a href="<?= BASE_URL ?>/training_detail.php?id=<?= $s['id'] ?>"
-                                   class="btn btn-outline-dark btn-sm">
-                                    <i class="fas fa-eye me-1"></i>Detail
+                                   class="btn btn-outline-dark btn-sm" title="Detail tréninku" aria-label="Detail tréninku">
+                                    <i class="fas fa-eye"></i>
                                 </a>
                                 <?php endif; ?>
                                 <button type="button" class="btn btn-outline-danger btn-sm"
-                                        onclick="deleteSingleTraining(<?= (int)$s['id'] ?>)" title="Smazat trénink">
+                                        onclick="deleteSingleTraining(<?= (int)$s['id'] ?>)" title="Smazat trénink" aria-label="Smazat trénink">
                                     <i class="fas fa-trash"></i>
                                 </button>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -1706,7 +1885,7 @@ function openActiveTrainingWarning() {
                          aria-labelledby="heading-<?= $accId ?>" data-bs-parent="#olderMonthsAccordion">
                         <div class="accordion-body p-0">
                             <div class="table-responsive">
-                                <table class="table table-hover mb-0 align-middle table-sessions">
+                                <table class="table table-sm table-hover mb-0 align-middle table-sessions athlete-training-history-table no-mobile-stack">
                                     <tbody>
                                         <?php foreach ($monthSessions as $s): ?>
                                         <tr>
@@ -1714,13 +1893,15 @@ function openActiveTrainingWarning() {
                                                 <input class="form-check-input training-bulk-check" type="checkbox" name="session_ids[]" value="<?= (int)$s['id'] ?>">
                                             </td>
                                             <td>
-                                                <strong><?= formatDate($s['started_at']) ?></strong>
+                                                <strong class="training-history-date-full"><?= formatDate($s['started_at']) ?></strong>
+                                                <strong class="training-history-date-compact" title="<?= h(formatDate($s['started_at'])) ?>"><?= date('d.m.', strtotime($s['started_at'])) ?></strong>
                                                 <br><small class="text-muted"><?= date('H:i', strtotime($s['started_at'])) ?></small>
                                             </td>
-                                            <td><span class="badge bg-secondary fs-6"><?= h($s['set_name']) ?></span></td>
+                                            <td><span class="badge bg-secondary training-history-set-name"><?= h($s['set_name']) ?></span></td>
                                             <td class="text-muted"><?= $s['location'] ? h($s['location']) : '–' ?></td>
                                             <td class="text-center"><?= $s['total_series'] ?></td>
                                             <td>
+                                                <div class="training-history-status">
                                                 <?php if ($s['completed_at']): ?>
                                                 <span class="badge bg-success">Dokončeno</span>
                                                 <?php else: ?>
@@ -1731,6 +1912,7 @@ function openActiveTrainingWarning() {
                                                     <i class="fas fa-people-group me-1"></i>Párový
                                                 </span>
                                                 <?php endif; ?>
+                                                </div>
                                             </td>
                                             <td class="text-center">
                                                 <?php if (!empty($s['training_photo'])): ?>
@@ -1738,28 +1920,30 @@ function openActiveTrainingWarning() {
                                                    title="Zobrazit fotografii">
                                                     <img src="<?= h(photoUrl($s['training_photo'], 'trainings')) ?>"
                                                          alt="foto"
-                                                         style="width:44px;height:44px;object-fit:cover;border-radius:6px;border:2px solid #ffc107">
+                                                         style="width:34px;height:34px;object-fit:cover;border-radius:6px;border:2px solid #ffc107">
                                                 </a>
                                                 <?php else: ?>
                                                 <span class="text-muted">–</span>
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="text-end">
+                                            <td>
+                                                <div class="training-history-actions">
                                                 <?php if (!$s['completed_at']): ?>
                                                 <a href="<?= BASE_URL ?>/training_session.php?id=<?= $s['id'] ?>"
-                                                   class="btn btn-warning btn-sm">
-                                                    <i class="fas fa-play me-1"></i>Pokračovat
+                                                   class="btn btn-warning btn-sm" title="Pokračovat v tréninku" aria-label="Pokračovat v tréninku">
+                                                    <i class="fas fa-play"></i>
                                                 </a>
                                                 <?php else: ?>
                                                 <a href="<?= BASE_URL ?>/training_detail.php?id=<?= $s['id'] ?>"
-                                                   class="btn btn-outline-dark btn-sm">
-                                                    <i class="fas fa-eye me-1"></i>Detail
+                                                   class="btn btn-outline-dark btn-sm" title="Detail tréninku" aria-label="Detail tréninku">
+                                                    <i class="fas fa-eye"></i>
                                                 </a>
                                                 <?php endif; ?>
                                                 <button type="button" class="btn btn-outline-danger btn-sm"
-                                                        onclick="deleteSingleTraining(<?= (int)$s['id'] ?>)" title="Smazat trénink">
+                                                        onclick="deleteSingleTraining(<?= (int)$s['id'] ?>)" title="Smazat trénink" aria-label="Smazat trénink">
                                                     <i class="fas fa-trash"></i>
                                                 </button>
+                                                </div>
                                             </td>
                                         </tr>
                                         <?php endforeach; ?>

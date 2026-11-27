@@ -263,7 +263,7 @@ function onlineTrainingLoadForCoach(PDO $pdo, int $id, int $coachId): ?array {
         FROM online_trainings ot
         JOIN athletes a ON a.id = ot.athlete_id
         JOIN coaches c ON c.id = ot.trainer_id
-        JOIN workout_sets ws ON ws.id = ot.training_set_id
+        LEFT JOIN workout_sets ws ON ws.id = ot.training_set_id
         LEFT JOIN online_training_subscriptions ots ON ots.id = ot.subscription_id
         WHERE ot.id = ? AND ot.trainer_id = ? LIMIT 1');
     $stmt->execute([$id, $coachId]);
@@ -277,7 +277,7 @@ function onlineTrainingLoadForAthlete(PDO $pdo, int $id, int $athleteId): ?array
         FROM online_trainings ot
         JOIN athletes a ON a.id = ot.athlete_id
         JOIN coaches c ON c.id = ot.trainer_id
-        JOIN workout_sets ws ON ws.id = ot.training_set_id
+        LEFT JOIN workout_sets ws ON ws.id = ot.training_set_id
         LEFT JOIN online_training_subscriptions ots ON ots.id = ot.subscription_id
         WHERE ot.id = ? AND ot.athlete_id = ? AND ot.status <> \'created\' LIMIT 1');
     $stmt->execute([$id, $athleteId]);
@@ -300,6 +300,16 @@ function onlineTrainingLoadExercises(PDO $pdo, int $trainingId): array {
     }
     unset($exercise);
     return $exercises;
+}
+
+function onlineTrainingNormalizeSeriesOrder(PDO $pdo, int $exerciseId): void {
+    $stmt = $pdo->prepare('SELECT id FROM online_training_series WHERE online_training_exercise_id = ? ORDER BY series_order, id');
+    $stmt->execute([$exerciseId]);
+    $update = $pdo->prepare('UPDATE online_training_series SET series_order = ? WHERE id = ? AND online_training_exercise_id = ?');
+    $order = 1;
+    foreach ($stmt->fetchAll() as $series) {
+        $update->execute([$order++, (int)$series['id'], $exerciseId]);
+    }
 }
 
 function onlineTrainingLastCompletedExercise(PDO $pdo, int $athleteId, int $exerciseId): ?array {
@@ -370,7 +380,7 @@ function onlineTrainingValidateLink(string $url, string $description): void {
     if (strlen($description) > 10000) throw new RuntimeException('Popis odkazu je příliš dlouhý (nejvýše 10 000 bajtů).');
 }
 
-function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int $setId, string $title, string $note, array $files = [], array $urls = []): int {
+function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, ?int $setId, string $title, string $note, array $files = [], array $urls = []): int {
     foreach ($urls as &$link) {
         if (is_string($link)) $link = ['url' => $link, 'description' => ''];
         if (!is_array($link) || !isset($link['url'], $link['description']) || !is_string($link['url']) || !is_string($link['description'])) throw new RuntimeException('Neplatný odkaz nebo jeho popis.');
@@ -379,12 +389,15 @@ function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int
         onlineTrainingValidateLink($link['url'], $link['description']);
     }
     unset($link);
-    $setAccessSql = (workoutSetsHasColumn('is_global') && workoutSetsHasColumn('description')) ? '(coach_id = ? OR is_global = 1)' : 'coach_id = ?';
-    $setStmt = $pdo->prepare('SELECT id, name FROM workout_sets WHERE id = ? AND ' . $setAccessSql . (workoutSetArchivingEnabled() ? ' AND is_active = 1' : '') . ' LIMIT 1');
-    $setStmt->execute([$setId, $coachId]);
-    $set = $setStmt->fetch();
-    if (!$set) {
-        throw new RuntimeException('Tréninková sada nebyla nalezena nebo je archivovaná.');
+    $set = null;
+    if ($setId !== null) {
+        $setAccessSql = (workoutSetsHasColumn('is_global') && workoutSetsHasColumn('description')) ? '(coach_id = ? OR is_global = 1)' : 'coach_id = ?';
+        $setStmt = $pdo->prepare('SELECT id, name FROM workout_sets WHERE id = ? AND ' . $setAccessSql . (workoutSetArchivingEnabled() ? ' AND is_active = 1' : '') . ' LIMIT 1');
+        $setStmt->execute([$setId, $coachId]);
+        $set = $setStmt->fetch();
+        if (!$set) {
+            throw new RuntimeException('Tréninková sada nebyla nalezena nebo je archivovaná.');
+        }
     }
     $athleteStmt = $pdo->prepare('SELECT id FROM athletes WHERE id = ? AND coach_id = ? LIMIT 1');
     $athleteStmt->execute([$athleteId, $coachId]);
@@ -402,38 +415,38 @@ function onlineTrainingCreateFromSet(PDO $pdo, int $coachId, int $athleteId, int
         }
         $sequence = onlineTrainingNextSequence($pdo, $coachId, $athleteId);
         $stmt = $pdo->prepare('INSERT INTO online_trainings (trainer_id, athlete_id, training_set_id, sequence_number, title, coach_note) VALUES (?, ?, ?, ?, ?, ?)');
-        $stmt->execute([$coachId, $athleteId, $setId, $sequence, $title !== '' ? $title : (string)$set['name'], $note !== '' ? $note : null]);
+        $stmt->execute([$coachId, $athleteId, $setId, $sequence, $title !== '' ? $title : ($set ? (string)$set['name'] : 'Nový online trénink'), $note !== '' ? $note : null]);
         $trainingId = (int)$pdo->lastInsertId();
-        $exerciseStmt = $pdo->prepare(
-            'SELECT wse.exercise_id, wse.exercise_order,
-                    COALESCE(NULLIF(wse.exercise_name_snapshot, \'\'), e.name) AS name,
-                    COALESCE(e.sport_type, \'standard\') AS sport_type,
-                    COALESCE(e.is_timed, 0) AS is_timed
-             FROM workout_set_exercises wse
-             LEFT JOIN exercises e ON e.id = wse.exercise_id
-             WHERE wse.workout_set_id = ?
-             ORDER BY wse.exercise_order'
-        );
-        $exerciseStmt->execute([$setId]);
-        $insertExercise = $pdo->prepare('INSERT INTO online_training_exercises (online_training_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed) VALUES (?, ?, ?, ?, ?, ?)');
-        foreach ($exerciseStmt->fetchAll() as $exercise) {
-            $insertExercise->execute([$trainingId, $exercise['exercise_id'], $exercise['exercise_order'], $exercise['name'], $exercise['sport_type'] ?? 'standard', (int)($exercise['is_timed'] ?? 0)]);
-            $onlineExerciseId = (int)$pdo->lastInsertId();
-            // Tréninkové sady obsahuji cviky, jejich serie se vytvari az v konkretni session.
-            // Pro online pripravu vytvorime jednu serii; trener ji muze rozsirit v editoru.
-            $pdo->prepare('INSERT INTO online_training_series (online_training_exercise_id, series_order) VALUES (?, 1)')->execute([$onlineExerciseId]);
-        }
-        $copyAttachments = $pdo->prepare('SELECT * FROM workout_set_attachments WHERE workout_set_id = ?');
-        $copyAttachments->execute([$setId]);
-        $findOnlineExercise = $pdo->prepare('SELECT id FROM online_training_exercises WHERE online_training_id = ? AND exercise_id = ? LIMIT 1');
-        $insertAttachment = $pdo->prepare('INSERT INTO online_training_attachments (online_training_id, online_training_exercise_id, attachment_type, file_path, original_name, external_url, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, \'trainer\')');
-        foreach ($copyAttachments->fetchAll() as $attachment) {
-            $onlineExerciseId = null;
-            if ($attachment['exercise_id'] !== null) {
-                $findOnlineExercise->execute([$trainingId, $attachment['exercise_id']]);
-                $onlineExerciseId = $findOnlineExercise->fetchColumn() ?: null;
+        if ($setId !== null) {
+            $exerciseStmt = $pdo->prepare(
+                'SELECT wse.exercise_id, wse.exercise_order,
+                        COALESCE(NULLIF(wse.exercise_name_snapshot, \'\'), e.name) AS name,
+                        COALESCE(e.sport_type, \'standard\') AS sport_type,
+                        COALESCE(e.is_timed, 0) AS is_timed
+                 FROM workout_set_exercises wse
+                 LEFT JOIN exercises e ON e.id = wse.exercise_id
+                 WHERE wse.workout_set_id = ?
+                 ORDER BY wse.exercise_order'
+            );
+            $exerciseStmt->execute([$setId]);
+            $insertExercise = $pdo->prepare('INSERT INTO online_training_exercises (online_training_id, exercise_id, exercise_order, exercise_name, sport_type, is_timed) VALUES (?, ?, ?, ?, ?, ?)');
+            foreach ($exerciseStmt->fetchAll() as $exercise) {
+                $insertExercise->execute([$trainingId, $exercise['exercise_id'], $exercise['exercise_order'], $exercise['name'], $exercise['sport_type'] ?? 'standard', (int)($exercise['is_timed'] ?? 0)]);
+                $onlineExerciseId = (int)$pdo->lastInsertId();
+                $pdo->prepare('INSERT INTO online_training_series (online_training_exercise_id, series_order) VALUES (?, 1)')->execute([$onlineExerciseId]);
             }
-            $insertAttachment->execute([$trainingId, $onlineExerciseId, $attachment['attachment_type'], $attachment['file_path'], $attachment['original_name'], $attachment['external_url']]);
+            $copyAttachments = $pdo->prepare('SELECT * FROM workout_set_attachments WHERE workout_set_id = ?');
+            $copyAttachments->execute([$setId]);
+            $findOnlineExercise = $pdo->prepare('SELECT id FROM online_training_exercises WHERE online_training_id = ? AND exercise_id = ? LIMIT 1');
+            $insertAttachment = $pdo->prepare('INSERT INTO online_training_attachments (online_training_id, online_training_exercise_id, attachment_type, file_path, original_name, external_url, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, \'trainer\')');
+            foreach ($copyAttachments->fetchAll() as $attachment) {
+                $onlineExerciseId = null;
+                if ($attachment['exercise_id'] !== null) {
+                    $findOnlineExercise->execute([$trainingId, $attachment['exercise_id']]);
+                    $onlineExerciseId = $findOnlineExercise->fetchColumn() ?: null;
+                }
+                $insertAttachment->execute([$trainingId, $onlineExerciseId, $attachment['attachment_type'], $attachment['file_path'], $attachment['original_name'], $attachment['external_url']]);
+            }
         }
         $insertFile = $pdo->prepare("INSERT INTO online_training_attachments (online_training_id, attachment_type, file_path, original_name, uploaded_by) VALUES (?, ?, ?, ?, 'trainer')");
         foreach ($files as $file) {
@@ -476,7 +489,7 @@ function onlineTrainingCopy(PDO $pdo, int $coachId, int $athleteId, int $sourceT
 
         $sequence = onlineTrainingNextSequence($pdo, $coachId, $athleteId);
         $create = $pdo->prepare("INSERT INTO online_trainings (trainer_id, athlete_id, training_set_id, sequence_number, title, coach_note) VALUES (?, ?, ?, ?, ?, ?)");
-        $create->execute([$coachId, $athleteId, (int)$source['training_set_id'], $sequence, (string)$source['title'], $source['coach_note']]);
+        $create->execute([$coachId, $athleteId, $source['training_set_id'], $sequence, (string)$source['title'], $source['coach_note']]);
         $newTrainingId = (int)$pdo->lastInsertId();
 
         $sourceExercisesStmt = $pdo->prepare('SELECT id, exercise_id, exercise_order, exercise_name, sport_type, is_timed, instructions FROM online_training_exercises WHERE online_training_id = ? ORDER BY exercise_order, id');
@@ -694,6 +707,9 @@ function onlineTrainingBillingAmount(PDO $pdo, int $coachId, int $athleteId, str
 function onlineTrainingSend(PDO $pdo, int $trainingId, int $coachId, ?string $coachNote = null): void {
     $training = onlineTrainingLoadForCoach($pdo, $trainingId, $coachId);
     if (!$training || $training['status'] !== 'created') throw new RuntimeException('Online trénink nelze odeslat.');
+    $exerciseCount = $pdo->prepare('SELECT COUNT(*) FROM online_training_exercises WHERE online_training_id = ?');
+    $exerciseCount->execute([$trainingId]);
+    if ((int)$exerciseCount->fetchColumn() === 0) throw new RuntimeException('Před odesláním přidejte do online tréninku alespoň jeden cvik.');
     $pdo->beginTransaction();
     try {
         $activeSubscription = onlineTrainingActiveSubscription($pdo, $coachId, (int)$training['athlete_id'], true);
@@ -721,8 +737,6 @@ function onlineTrainingSend(PDO $pdo, int $trainingId, int $coachId, ?string $co
         if ($exerciseLines) $message .= "\n\nCviky:\n" . implode("\n", $exerciseLines);
         $message .= "\n\nOtevřete trénink v aplikaci: " . $url;
         sendAthleteCalendarNotificationEmail((string)$athlete['email'], trim($athlete['first_name'] . ' ' . $athlete['last_name']), 'Nový online trénink', $message);
-        // Online trénink má sportovec obdržet hned; cron zůstává zálohou pro nezpracované joby.
-        processEmailNotificationQueue(10, 'athlete_calendar_notification');
     }
 }
 
@@ -731,6 +745,4 @@ function onlineTrainingNotifyCompleted(PDO $pdo, array $training): void {
     $subject = 'Dokončený online trénink #' . $number;
     $body = 'Sportovec ' . trim($training['first_name'] . ' ' . $training['last_name']) . ' dokončil online trénink #' . $number . '. Otevřít: ' . BASE_URL . '/online_training.php?id=' . (int)$training['id'];
     createCoachSystemMessage((int)$training['trainer_id'], $subject, $body, true);
-    // Dokončení online tréninku má trenéra upozornit bez čekání na cron.
-    processEmailNotificationQueue(10, 'coach_message_notification');
 }

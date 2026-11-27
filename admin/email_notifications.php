@@ -10,6 +10,17 @@ $error   = null;
 $success = null;
 $testResult = null;
 $cronResult = null;
+$queueAvailable = emailNotificationQueueTableAvailable();
+$queueJobs = [];
+$queueCounts = [];
+$queuePageSize = 50;
+$queueTotal = 0;
+$queuePages = 1;
+$queuePage = max(1, (int)($_GET['queue_page'] ?? 1));
+$queueFilter = (string)($_GET['queue_filter'] ?? 'active');
+if (!in_array($queueFilter, ['active', 'pending', 'processing', 'failed', 'done'], true)) {
+    $queueFilter = 'active';
+}
 
 ensureEmailNotificationTemplatesTable();
 
@@ -55,10 +66,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($_POST['action'] === 'run_birthday') {
             $cronResult = processBirthdayNotifications();
         }
+
+        if (in_array($_POST['action'], ['queue_send', 'queue_cancel', 'queue_deactivate_expired'], true)) {
+            $token = $_POST['queue_action_token'] ?? null;
+            $expectedToken = $_SESSION['email_queue_action_token'] ?? '';
+            unset($_SESSION['email_queue_action_token']);
+            $jobId = filter_var($_POST['job_id'] ?? null, FILTER_VALIDATE_INT);
+            if (!is_string($token) || $expectedToken === '' || !hash_equals($expectedToken, $token)) {
+                $error = 'Akce již byla použita nebo vypršela. Obnovte stránku.';
+            } elseif (!$queueAvailable) {
+                $error = 'Tabulka e-mailové fronty není dostupná.';
+            } elseif ($_POST['action'] !== 'queue_deactivate_expired' && (!is_int($jobId) || $jobId <= 0)) {
+                $error = 'Neplatné ID e-mailu ve frontě.';
+            } else {
+                try {
+                    if ($_POST['action'] === 'queue_deactivate_expired') {
+                        $deactivatedCount = deactivateExpiredEmailNotificationJobs();
+                        $success = 'Trvale deaktivováno ' . $deactivatedCount . ' e-mailů starých alespoň 24 hodin. Již je nelze odeslat ani ručně.';
+                        error_log('Email queue admin ' . (int)$_SESSION['superadmin_id'] . ' deactivated ' . $deactivatedCount . ' expired jobs');
+                    } elseif ($_POST['action'] === 'queue_cancel') {
+                        if (cancelEmailNotificationJob($jobId)) {
+                            $success = 'Další odesílání položky #' . $jobId . ' bylo zrušeno.';
+                            error_log('Email queue admin ' . (int)$_SESSION['superadmin_id'] . ' cancelled job ' . $jobId);
+                        } else {
+                            $error = 'Položku nelze zrušit: její stav se mohl změnit nebo již byla zpracována.';
+                        }
+                    } elseif (!isEmailQueueEnabled()) {
+                        $error = 'E-mailová fronta je vypnutá; ruční odeslání není možné.';
+                    } else {
+                        $results = processEmailNotificationQueue(1, null, $jobId);
+                        $result = $results[0] ?? null;
+                        if ($result && $result['status'] === 'done') {
+                            $success = 'E-mail #' . $jobId . ' byl předán k odeslání.';
+                        } elseif ($result && $result['status'] === 'expired') {
+                            $error = 'E-mail mezitím překročil 24 hodin a byl trvale deaktivován. Jeho odeslání není povoleno.';
+                        } elseif ($result) {
+                            $error = 'E-mail #' . $jobId . ' se nepodařilo odeslat: ' . ($result['error'] ?? $result['status']);
+                        } else {
+                            $error = 'Položku nelze odeslat: její stav se mohl změnit, je zrušená nebo není bezpečné ji opakovat.';
+                        }
+                        error_log('Email queue admin ' . (int)$_SESSION['superadmin_id'] . ' requested job ' . $jobId . ', result=' . ($result['status'] ?? 'not_processed'));
+                    }
+                } catch (Throwable $e) {
+                    error_log('Email queue admin action failed for job ' . $jobId . ': ' . $e->getMessage());
+                    $error = 'Akce e-mailové fronty selhala. Stav odeslání ověřte v logu a ve frontě; neopakujte ji naslepo.';
+                }
+            }
+        }
     }
 }
 
 // ── Načtení dat ──────────────────────────────────────────────────────────────
+
+if ($queueAvailable) {
+    try {
+        foreach ($pdo->query('SELECT status, COUNT(*) AS total FROM email_notification_jobs GROUP BY status')->fetchAll() as $row) {
+            $queueCounts[$row['status']] = (int)$row['total'];
+        }
+        $queueWhere = $queueFilter === 'active'
+            ? '(status = "processing" OR (status IN ("pending", "failed") AND attempt_count < ' . EMAIL_QUEUE_MAX_ATTEMPTS . '))'
+            : 'status = ' . $pdo->quote($queueFilter);
+        $queueTotal = (int)$pdo->query('SELECT COUNT(*) FROM email_notification_jobs WHERE ' . $queueWhere)->fetchColumn();
+        $queuePages = max(1, (int)ceil($queueTotal / $queuePageSize));
+        $queuePage = min($queuePage, $queuePages);
+        $queueOffset = ($queuePage - 1) * $queuePageSize;
+        $queueJobs = $pdo->query(
+            'SELECT id, template_key, recipient_email, subject, payload_json, status, attempt_count,
+                    next_attempt_at, last_error, created_at, updated_at, processed_at,
+                    created_at <= DATE_SUB(NOW(), INTERVAL 24 HOUR) AS is_expired
+             FROM email_notification_jobs WHERE ' . $queueWhere . '
+             ORDER BY id DESC LIMIT ' . $queuePageSize . ' OFFSET ' . $queueOffset
+        )->fetchAll();
+    } catch (Throwable $e) {
+        error_log('Email queue admin listing failed: ' . $e->getMessage());
+        $queueAvailable = false;
+        $error = 'E-mailovou frontu se nepodařilo načíst. Zkontrolujte chybový log.';
+    }
+}
+$_SESSION['email_queue_action_token'] = bin2hex(random_bytes(32));
 
 // Posledních 30 odeslaných narozeninových notifikací
 $recentNotifs = $pdo->query(
@@ -128,6 +213,126 @@ renderAdminHeader('E-mailové notifikace');
 <?php endif; ?>
 
 <div class="row g-4">
+
+    <div class="col-12" id="email-queue">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header fw-bold" style="background:#1e1e2e;color:#fff">
+                <i class="fas fa-envelope-open-text me-2"></i>Fronta e-mailových notifikací
+            </div>
+            <div class="card-body">
+                <?php if (!$queueAvailable): ?>
+                    <div class="alert alert-warning mb-0">Tabulka e-mailové fronty není dostupná. Prověřte databázi a migraci fronty.</div>
+                <?php else: ?>
+                    <p class="small text-muted">
+                        Čeká: <?= (int)($queueCounts['pending'] ?? 0) ?> · Zpracovává se: <?= (int)($queueCounts['processing'] ?? 0) ?> ·
+                        Neúspěšné / vypršelé / zrušené: <?= (int)($queueCounts['failed'] ?? 0) ?> · Odeslané: <?= (int)($queueCounts['done'] ?? 0) ?>
+                    </p>
+                    <div class="alert alert-warning small">
+                        Zprávy staré alespoň 24 hodin jsou trvale blokované. Nelze je odeslat automaticky ani ručně.
+                        Hromadná deaktivace je vyřadí z aktivní fronty; zůstanou pouze v historii neúspěšných / vyřazených.
+                        Zrušení zastaví pouze budoucí odeslání, nikoli zprávu, která se již odesílá nebo byla doručena.
+                        Po přerušeném odesílání není výsledek znám a opakování není povoleno.
+                    </div>
+                    <form method="post" class="mb-3" onsubmit="return confirm('Trvale deaktivovat všechny dosud aktivní e-maily staré alespoň 24 hodin v celé frontě? Žádný se při této akci neodešle.');">
+                        <?= csrfField() ?>
+                        <input type="hidden" name="queue_action_token" value="<?= h($_SESSION['email_queue_action_token']) ?>">
+                        <input type="hidden" name="action" value="queue_deactivate_expired">
+                        <button class="btn btn-danger" type="submit">Trvale deaktivovat všechny e-maily starší 24 hodin</button>
+                        <div class="form-text">Platí pro celou frontu, nejen tuto stránku nebo zvolený filtr. Právě odesílané zprávy se nemění.</div>
+                    </form>
+                    <?php if (!isEmailQueueEnabled()): ?>
+                        <div class="alert alert-danger small">E-mailová fronta je vypnutá; ruční odesílání není dostupné.</div>
+                    <?php endif; ?>
+                    <form method="get" action="#email-queue" class="d-flex gap-2 align-items-center mb-3">
+                        <label for="queueFilter" class="form-label mb-0">Zobrazit</label>
+                        <select id="queueFilter" name="queue_filter" class="form-select form-select-sm" style="max-width:250px">
+                            <?php foreach (['active' => 'Neodeslané a zpracovávané', 'pending' => 'Čekající', 'processing' => 'Zpracovávané', 'failed' => 'Neúspěšné / vyřazené', 'done' => 'Odeslané'] as $value => $label): ?>
+                                <option value="<?= h($value) ?>" <?= $queueFilter === $value ? 'selected' : '' ?>><?= h($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Zobrazit / obnovit</button>
+                    </form>
+                    <?php if (!$queueJobs): ?>
+                        <p class="text-muted mb-0">Žádné položky ve zvoleném přehledu.</p>
+                    <?php else: ?>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle">
+                            <thead><tr><th>E-mail</th><th>Zařazeno / stav</th><th>Další pokus / chyba</th><th>Akce</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($queueJobs as $job): ?>
+                                <?php
+                                $expiredReason = in_array($job['last_error'], [EMAIL_QUEUE_EXPIRED_ERROR, EMAIL_QUEUE_LEGACY_EXPIRED_ERROR], true);
+                                $canAct = in_array($job['status'], ['pending', 'failed'], true)
+                                    && ((int)$job['attempt_count'] < EMAIL_QUEUE_MAX_ATTEMPTS || ($job['status'] === 'failed' && $expiredReason));
+                                $isExpired = (int)$job['is_expired'] === 1;
+                                $queueStatus = $job['status'] === 'failed' && $job['last_error'] === EMAIL_QUEUE_CANCELLED_ERROR
+                                    ? 'Zrušeno'
+                                    : ($job['status'] === 'failed' && $expiredReason ? 'Deaktivováno (vypršelo)' : (['pending' => 'Čeká', 'processing' => 'Zpracovává se', 'failed' => 'Neúspěšné', 'done' => 'Odesláno'][$job['status']] ?? $job['status']));
+                                $decodedPayload = json_decode((string)$job['payload_json'], true);
+                                $payloadDisplay = is_array($decodedPayload)
+                                    ? json_encode($decodedPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                                    : (string)$job['payload_json'];
+                                ?>
+                                <tr>
+                                    <td>
+                                        <strong><?= h($job['subject']) ?></strong><br>
+                                        <span class="small"><?= h($job['recipient_email']) ?></span><br>
+                                        <span class="text-muted small">#<?= (int)$job['id'] ?> · <?= h($job['template_key']) ?></span>
+                                        <details class="small mt-1">
+                                            <summary>Data zprávy</summary>
+                                            <pre class="small text-wrap mb-0"><?= h((string)$payloadDisplay) ?></pre>
+                                        </details>
+                                    </td>
+                                    <td class="small">
+                                        <?= h($job['created_at']) ?><br>
+                                        <strong><?= h($queueStatus) ?></strong>
+                                        <?php if ($isExpired && $job['status'] !== 'done'): ?><span class="badge bg-warning text-dark">starší než 24 h</span><?php endif; ?>
+                                        <br>Pokusů: <?= (int)$job['attempt_count'] ?>
+                                    </td>
+                                    <td class="small">
+                                        <?php if (!$isExpired && in_array($job['status'], ['pending', 'failed'], true) && (int)$job['attempt_count'] < EMAIL_QUEUE_MAX_ATTEMPTS): ?>
+                                            <?= h($job['next_attempt_at']) ?><br>
+                                        <?php endif; ?>
+                                        <?php if ($job['last_error']): ?><span class="text-danger"><?= h($job['last_error']) ?></span><?php endif; ?>
+                                        <?php if ($job['status'] === 'done' && $job['processed_at']): ?><?= h($job['processed_at']) ?><?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($canAct): ?>
+                                            <?php if (isEmailQueueEnabled() && !$isExpired): ?>
+                                            <form method="post" class="mb-2" onsubmit="return confirm('Opravdu ihned odeslat tento konkrétní e-mail?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="queue_action_token" value="<?= h($_SESSION['email_queue_action_token']) ?>">
+                                                <input type="hidden" name="action" value="queue_send">
+                                                <input type="hidden" name="job_id" value="<?= (int)$job['id'] ?>">
+                                                <button class="btn btn-sm btn-outline-primary" type="submit">Odeslat nyní</button>
+                                            </form>
+                                            <?php endif; ?>
+                                            <form method="post" onsubmit="return confirm('Zrušit další odesílání této položky?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="queue_action_token" value="<?= h($_SESSION['email_queue_action_token']) ?>">
+                                                <input type="hidden" name="action" value="queue_cancel">
+                                                <input type="hidden" name="job_id" value="<?= (int)$job['id'] ?>">
+                                                <button class="btn btn-sm btn-outline-danger" type="submit">Zrušit odeslání</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <span class="small text-muted">Bez dostupné akce</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <?php endif; ?>
+                    <div class="d-flex gap-3 align-items-center mt-3 small">
+                        <span>Strana <?= $queuePage ?> z <?= $queuePages ?> · <?= $queueTotal ?> položek</span>
+                        <?php if ($queuePage > 1): ?><a href="?queue_filter=<?= h($queueFilter) ?>&amp;queue_page=<?= $queuePage - 1 ?>#email-queue">Předchozí</a><?php endif; ?>
+                        <?php if ($queuePage < $queuePages): ?><a href="?queue_filter=<?= h($queueFilter) ?>&amp;queue_page=<?= $queuePage + 1 ?>#email-queue">Další</a><?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
 
     <!-- ── Karta: SMTP nastavení ── -->
     <div class="col-lg-6">

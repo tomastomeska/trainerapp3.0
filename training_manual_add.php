@@ -479,7 +479,7 @@ renderHeader('Přidat minulý trénink');
                     <select class="form-select" name="workout_set_id" id="setSelect" required>
                         <option value="">— Vyberte tréninkovou sadu —</option>
                         <?php foreach ($workoutSets as $ws): ?>
-                        <option value="<?= (int)$ws['id'] ?>"><?= !empty($ws['is_global']) ? 'Globální: ' : '' ?><?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?><?= !empty($ws['description']) ? ' - ' . h($ws['description']) : '' ?></option>
+                        <option value="<?= (int)$ws['id'] ?>"><?= !empty($ws['is_global']) ? 'TrainerApp: ' : '' ?><?= h($ws['name'] === 'Flexibilní sada' ? 'Flexibilní tréninková sada' : $ws['name']) ?><?= !empty($ws['description']) ? ' - ' . h($ws['description']) : '' ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>

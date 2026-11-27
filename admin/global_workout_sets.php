@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'run_m
             }
             $pdo->exec('ALTER TABLE workout_sets MODIFY coach_id INT NULL');
             $pdo->exec('UPDATE workout_sets SET is_global = 0 WHERE is_global IS NULL');
-            flash('success', 'Migrace globálních tréninkových sad proběhla v pořádku.');
+            flash('success', 'Migrace TrainerApp tréninkových sad proběhla v pořádku.');
         } catch (Throwable $e) {
             flash('danger', 'Migraci se nepodařilo spustit: ' . $e->getMessage());
         }
@@ -31,10 +31,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'run_m
 }
 
 if (!(workoutSetsHasColumn('is_global') && workoutSetsHasColumn('description'))) {
-    renderAdminHeader('Globální tréninkové sady');
+    renderAdminHeader('TrainerApp tréninkové sady');
     ?>
-    <div class="alert alert-warning mt-4 mb-3">Pro správu globálních tréninkových sad je potřeba doplnit databázové sloupce.</div>
-    <form method="post" onsubmit="return confirm('Spustit migraci globálních tréninkových sad?');">
+    <div class="alert alert-warning mt-4 mb-3">Pro správu TrainerApp tréninkových sad je potřeba doplnit databázové sloupce.</div>
+    <form method="post" onsubmit="return confirm('Spustit migraci TrainerApp tréninkových sad?');">
         <?= csrfField() ?>
         <input type="hidden" name="action" value="run_migration">
         <button class="btn btn-warning fw-bold"><i class="fas fa-database me-1"></i>Spustit migraci nyní</button>
@@ -54,10 +54,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $usage = $pdo->prepare('SELECT COUNT(*) FROM training_sessions WHERE workout_set_id = ?');
             $usage->execute([$setId]);
             if ((int)$usage->fetchColumn() > 0) {
-                flash('danger', 'Použitou globální tréninkovou sadu nelze smazat.');
+                flash('danger', 'Použitou TrainerApp tréninkovou sadu nelze smazat.');
             } else {
                 $pdo->prepare('DELETE FROM workout_sets WHERE id = ? AND is_global = 1')->execute([$setId]);
-                flash('success', 'Globální tréninková sada byla smazána.');
+                flash('success', 'TrainerApp tréninková sada byla smazána.');
             }
         } elseif (in_array($action, ['create', 'update'], true)) {
             $name = trim((string)($_POST['name'] ?? ''));
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     || count($catalogExerciseIds) !== count(array_unique($catalogExerciseIds))
                     || count($namedItemIds) !== count(array_unique($namedItemIds))
                 ) {
-                    throw new InvalidArgumentException('Stejný cvik nelze do globální tréninkové sady přidat vícekrát.');
+                    throw new InvalidArgumentException('Stejný cvik nelze do TrainerApp tréninkové sady přidat vícekrát.');
                 }
                 if ($namedItemIds && ($action !== 'update' || $setId < 1)) {
                     throw new InvalidArgumentException('Vybraná uložená položka již není dostupná.');
@@ -169,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $exists = $pdo->prepare('SELECT id FROM workout_sets WHERE id = ? AND is_global = 1');
                         $exists->execute([$setId]);
                         if (!$exists->fetch()) {
-                            throw new RuntimeException('Globální tréninková sada nebyla nalezena.');
+                            throw new RuntimeException('TrainerApp tréninková sada nebyla nalezena.');
                         }
                         $pdo->prepare('UPDATE workout_sets SET name = ?, description = ? WHERE id = ? AND is_global = 1')
                             ->execute([$name, $description, $setId]);
@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $insert->execute([$setId, $item['exercise_id'], $item['exercise_name_snapshot'], $order + 1]);
                     }
                     $pdo->commit();
-                    flash('success', $action === 'update' ? 'Globální tréninková sada byla upravena.' : 'Globální tréninková sada byla vytvořena.');
+                    flash('success', $action === 'update' ? 'TrainerApp tréninková sada byla upravena.' : 'TrainerApp tréninková sada byla vytvořena.');
                 } catch (Throwable $e) {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
@@ -199,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('danger', $e->getMessage());
             } catch (Throwable $e) {
                 error_log('Saving global workout set failed: ' . $e->getMessage());
-                flash('danger', 'Globální tréninkovou sadu se nepodařilo uložit.');
+                flash('danger', 'TrainerApp tréninkovou sadu se nepodařilo uložit.');
             }
         } else {
             flash('danger', 'Neplatná akce.');
@@ -248,19 +248,19 @@ if ($editId > 0) {
         }
     }
 }
-renderAdminHeader('Globální tréninkové sady');
+renderAdminHeader('TrainerApp tréninkové sady');
 ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="mb-0"><i class="fas fa-layer-group me-2 text-warning"></i>Globální tréninkové sady</h2>
+    <h2 class="mb-0"><i class="fas fa-layer-group me-2 text-warning"></i>TrainerApp tréninkové sady</h2>
 </div>
 <div class="alert alert-info">
-    Globální tréninkové sady mohou používat všichni trenéři. Popis se jim zobrazí při výběru tréninkové sady pro online trénink.
+    TrainerApp tréninkové sady mohou používat všichni trenéři. Popis se jim zobrazí při výběru tréninkové sady pro online trénink.
 </div>
 <div class="row g-4">
     <div class="col-lg-5">
         <div class="card shadow-sm">
             <div class="card-body">
-                <h5><?= $editSet ? 'Upravit globální tréninkovou sadu' : 'Nová globální tréninková sada' ?></h5>
+                <h5><?= $editSet ? 'Upravit TrainerApp tréninkovou sadu' : 'Nová TrainerApp tréninková sada' ?></h5>
                 <form method="post" id="global-workout-set-form">
                     <?= csrfField() ?>
                     <input type="hidden" name="action" value="<?= $editSet ? 'update' : 'create' ?>">
@@ -321,7 +321,7 @@ renderAdminHeader('Globální tréninkové sady');
     </div>
     <div class="col-lg-7">
         <?php if (!$sets): ?>
-            <div class="alert alert-secondary">Zatím nejsou vytvořeny žádné globální tréninkové sady.</div>
+            <div class="alert alert-secondary">Zatím nejsou vytvořeny žádné TrainerApp tréninkové sady.</div>
         <?php endif; ?>
         <?php foreach ($sets as $set): ?>
             <div class="card shadow-sm mb-3">
@@ -331,7 +331,7 @@ renderAdminHeader('Globální tréninkové sady');
                             <h5 class="mb-1"><?= h($set['name']) ?></h5>
                             <p class="mb-2 text-muted"><?= nl2br(h((string)$set['description'])) ?></p>
                         </div>
-                        <span class="badge bg-primary align-self-start">Globální</span>
+                        <span class="badge bg-primary align-self-start">TrainerApp</span>
                     </div>
                     <div class="small mb-3">
                         <strong><?= (int)$set['exercise_count'] ?> cviků:</strong> <?= h((string)$set['exercise_names']) ?>
@@ -339,7 +339,7 @@ renderAdminHeader('Globální tréninkové sady');
                     <a class="btn btn-outline-secondary btn-sm" href="<?= BASE_URL ?>/admin/global_workout_sets.php?edit=<?= (int)$set['id'] ?>">
                         Upravit
                     </a>
-                    <form class="d-inline" method="post" onsubmit="return confirm('Smazat globální tréninkovou sadu?')">
+                    <form class="d-inline" method="post" onsubmit="return confirm('Smazat TrainerApp tréninkovou sadu?')">
                         <?= csrfField() ?>
                         <input type="hidden" name="action" value="delete">
                         <input type="hidden" name="set_id" value="<?= (int)$set['id'] ?>">

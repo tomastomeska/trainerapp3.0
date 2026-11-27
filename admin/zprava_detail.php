@@ -47,10 +47,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'resen
 		}
 	}
 
-	if ($queuedCount > 0) {
-		processEmailNotificationQueue(200, 'coach_message_notification');
-	}
-
 	$result = 'Znovuodeslání: ' . $queuedCount . ' e-mailů bylo zařazeno ke zpracování.';
 	if ($withoutEmailCount > 0) {
 		$result .= ' Trenéři bez e-mailu: ' . $withoutEmailCount . '.';

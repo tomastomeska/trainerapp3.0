@@ -6433,7 +6433,6 @@ function notifyAthleteAboutNewCoachChatMessage(int $coachId, int $athleteId, int
 
   $subject = 'Nová zpráva v chatu od trenéra';
   if (sendAthleteMessageNotificationEmail($athleteEmail, $athleteName !== '' ? $athleteName : 'sportovče', $subject, $message)) {
-    processEmailNotificationQueue(200, 'athlete_message_notification');
     try {
       getDB()->prepare('UPDATE coach_athlete_chat_messages SET athlete_notified_at = NOW() WHERE id = ?')->execute([$messageId]);
     } catch (Throwable $e) {
@@ -7500,46 +7499,119 @@ function enqueueEmailNotificationJob(string $templateKey, string $recipientEmail
        VALUES (?, ?, ?, ?, "pending", 0, NOW())'
     );
     $ins->execute([$templateKey, $recipientEmail, $subject, $payloadJson]);
-    return true;
+    $jobId = (int)$pdo->lastInsertId();
+    if ($jobId <= 0) {
+      throw new RuntimeException('Vytvoreny e-mail nema platne ID fronty.');
+    }
   } catch (Throwable $e) {
     error_log('enqueueEmailNotificationJob error: ' . $e->getMessage());
     return false;
   }
+
+  if ($pdo->inTransaction()) {
+    error_log('Email job ' . $jobId . ' queued without immediate sending: the transaction must be committed first.');
+    return true;
+  }
+
+  try {
+    $results = processEmailNotificationQueue(1, null, $jobId);
+    $result = $results[0] ?? null;
+    if (!$result || $result['status'] !== 'done') {
+      error_log('Immediate email job ' . $jobId . ': ' . ($result['status'] ?? 'not_processed') . ' | ' . ($result['error'] ?? 'Check queue state; delivery is not confirmed.'));
+    }
+  } catch (Throwable $e) {
+    error_log('Immediate email job ' . $jobId . ' processing error: ' . $e->getMessage() . ' | Check queue state before retrying.');
+  }
+
+  return true;
 }
 
-function processEmailNotificationQueue(int $limit = 20, ?string $templateKeyFilter = null): array {
+const EMAIL_QUEUE_MAX_ATTEMPTS = 5;
+const EMAIL_QUEUE_EXPIRED_ERROR = 'E-mailova notifikace vyprsela: nebyla odeslana do 24 hodin od zarazeni do fronty.';
+const EMAIL_QUEUE_LEGACY_EXPIRED_ERROR = 'Potvrzení tréninku vypršelo: nebylo odesláno do 24 hodin od zařazení do fronty.';
+const EMAIL_QUEUE_CANCELLED_ERROR = 'Odeslani zruseno administratorem.';
+
+function deactivateExpiredEmailNotificationJobs(): int {
+  $stmt = getDB()->prepare(
+    'UPDATE email_notification_jobs
+     SET status = "failed", attempt_count = ?, last_error = ?, updated_at = NOW()
+     WHERE status IN ("pending", "failed")
+       AND attempt_count < ?
+       AND created_at <= DATE_SUB(NOW(), INTERVAL 24 HOUR)'
+  );
+  $stmt->execute([EMAIL_QUEUE_MAX_ATTEMPTS, EMAIL_QUEUE_EXPIRED_ERROR, EMAIL_QUEUE_MAX_ATTEMPTS]);
+  return $stmt->rowCount();
+}
+
+function cancelEmailNotificationJob(int $jobId): bool {
+  if ($jobId <= 0 || !emailNotificationQueueTableAvailable()) {
+    return false;
+  }
+
+  $stmt = getDB()->prepare(
+    'UPDATE email_notification_jobs
+     SET status = "failed", attempt_count = ?, last_error = ?, updated_at = NOW()
+     WHERE id = ? AND status IN ("pending", "failed")
+       AND (attempt_count < ? OR (status = "failed" AND last_error IN (?, ?)))'
+  );
+  $stmt->execute([EMAIL_QUEUE_MAX_ATTEMPTS, EMAIL_QUEUE_CANCELLED_ERROR, $jobId, EMAIL_QUEUE_MAX_ATTEMPTS, EMAIL_QUEUE_EXPIRED_ERROR, EMAIL_QUEUE_LEGACY_EXPIRED_ERROR]);
+  return $stmt->rowCount() === 1;
+}
+
+function processEmailNotificationQueue(int $limit = 20, ?string $templateKeyFilter = null, ?int $jobIdFilter = null): array {
   $results = [];
-  $maxAttempts = 5;
+  $maxAttempts = EMAIL_QUEUE_MAX_ATTEMPTS;
+
+  if ($jobIdFilter !== null && $jobIdFilter <= 0) {
+    throw new InvalidArgumentException('Rucni odeslani vyzaduje konkretni platne ID.');
+  }
 
   if (!isEmailQueueEnabled() || !emailNotificationQueueTableAvailable()) {
     return $results;
   }
 
   $pdo = getDB();
+  if ($pdo->inTransaction()) {
+    throw new LogicException('E-mailovou frontu lze odesilat az po potvrzeni transakce.');
+  }
   $limit = max(1, min(200, $limit));
   $templateKeyFilter = trim((string)$templateKeyFilter);
   $templateFilterSql = $templateKeyFilter !== '' ? ' AND template_key = ?' : '';
   $jobParams = $templateKeyFilter !== '' ? [$templateKeyFilter] : [];
+  $manualJobSql = $jobIdFilter !== null ? ' AND id = ?' : '';
+  if ($jobIdFilter !== null) {
+    $jobParams[] = $jobIdFilter;
+  }
+  $attemptSql = 'attempt_count < ' . $maxAttempts;
+  $dueSql = $jobIdFilter === null ? ' AND next_attempt_at <= NOW()' : '';
+
+  $expiredCount = deactivateExpiredEmailNotificationJobs();
+  if ($expiredCount > 0) {
+    error_log('Email notification queue: ' . $expiredCount . ' expired jobs permanently deactivated.');
+  }
 
   $resetStale = $pdo->prepare(
     'UPDATE email_notification_jobs
      SET status = "failed",
-         last_error = COALESCE(last_error, "Email job byl resetovan po prerusenem nebo timeout requestu."),
-         next_attempt_at = NOW(),
+         attempt_count = ?,
+         last_error = "Odesilani bylo preruseno nebo vyprselo; stav doruceni neni znamy, e-mail nebude znovu odeslan.",
          updated_at = NOW()
      WHERE status = "processing"
        AND updated_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE)'
   );
-  $resetStale->execute();
+  $resetStale->execute([$maxAttempts]);
+  if ($resetStale->rowCount() > 0) {
+    error_log('Email notification queue: ' . $resetStale->rowCount() . ' interrupted jobs stopped because delivery status is unknown.');
+  }
 
   $jobStmt = $pdo->prepare(
-    'SELECT id, template_key, recipient_email, subject, payload_json, attempt_count,
-            created_at < DATE_SUB(NOW(), INTERVAL 24 HOUR) AS is_expired
+    'SELECT id, template_key, recipient_email, subject, payload_json, attempt_count
      FROM email_notification_jobs
      WHERE status IN ("pending", "failed")
-       AND attempt_count < ' . $maxAttempts . '
-       AND next_attempt_at <= NOW()
+       AND ' . $attemptSql . '
+       ' . $dueSql . '
        ' . $templateFilterSql . '
+       ' . $manualJobSql . '
      ORDER BY id ASC
      LIMIT ' . $limit
   );
@@ -7557,36 +7629,34 @@ function processEmailNotificationQueue(int $limit = 20, ?string $templateKeyFilt
       continue;
     }
 
-    $isApprovalNotification = $templateKey === 'athlete_calendar_notification'
-      && in_array($subject, ['Trénink byl schválen', 'Žádost o změnu byla schválena'], true);
-    if ($isApprovalNotification && (int)($job['is_expired'] ?? 0) === 1) {
-      $expireStmt = $pdo->prepare(
-        'UPDATE email_notification_jobs
-         SET status = "failed",
-             attempt_count = ?,
-             last_error = "Potvrzení tréninku vypršelo: nebylo odesláno do 24 hodin od zařazení do fronty.",
-             updated_at = NOW()
-         WHERE id = ?
-           AND status IN ("pending", "failed")
-           AND attempt_count < ?'
-      );
-      $expireStmt->execute([$maxAttempts, $jobId, $maxAttempts]);
-      if ($expireStmt->rowCount() === 1) {
-        $results[] = ['job_id' => $jobId, 'status' => 'expired', 'template' => $templateKey];
-      }
-      continue;
-    }
-
+    $claimParams = [$jobId, $attemptCount];
     $markProcessing = $pdo->prepare(
       'UPDATE email_notification_jobs
        SET status = "processing", updated_at = NOW(), attempt_count = attempt_count + 1
        WHERE id = ?
          AND status IN ("pending", "failed")
-         AND attempt_count < ?
-         AND next_attempt_at <= NOW()'
+         AND attempt_count = ?
+         AND ' . $attemptSql . '
+         ' . $dueSql . '
+         AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)'
     );
-    $markProcessing->execute([$jobId, $maxAttempts]);
+    $markProcessing->execute($claimParams);
     if ($markProcessing->rowCount() !== 1) {
+      $expireStmt = $pdo->prepare(
+        'UPDATE email_notification_jobs
+         SET status = "failed",
+             attempt_count = ?,
+             last_error = ?,
+             updated_at = NOW()
+         WHERE id = ?
+           AND status IN ("pending", "failed")
+           AND attempt_count < ?
+           AND created_at <= DATE_SUB(NOW(), INTERVAL 24 HOUR)'
+      );
+      $expireStmt->execute([$maxAttempts, EMAIL_QUEUE_EXPIRED_ERROR, $jobId, $maxAttempts]);
+      if ($expireStmt->rowCount() === 1) {
+        $results[] = ['job_id' => $jobId, 'status' => 'expired', 'template' => $templateKey];
+      }
       continue;
     }
 
@@ -7640,15 +7710,6 @@ function processEmailNotificationQueue(int $limit = 20, ?string $templateKeyFilt
       if (!$sent) {
         throw new RuntimeException('Odeslani e-mailu selhalo bez detailu.');
       }
-
-      $markDone = $pdo->prepare(
-        'UPDATE email_notification_jobs
-         SET status = "done", last_error = NULL, processed_at = NOW(), updated_at = NOW()
-         WHERE id = ?'
-      );
-      $markDone->execute([$jobId]);
-
-      $results[] = ['job_id' => $jobId, 'status' => 'done', 'template' => $templateKey];
     } catch (Throwable $e) {
       $nextAttemptCount = $attemptCount + 1;
       if ($nextAttemptCount >= $maxAttempts) {
@@ -7676,7 +7737,17 @@ function processEmailNotificationQueue(int $limit = 20, ?string $templateKeyFilt
 
         $results[] = ['job_id' => $jobId, 'status' => 'failed', 'template' => $templateKey, 'error' => $e->getMessage()];
       }
+      continue;
     }
+
+    $markDone = $pdo->prepare(
+      'UPDATE email_notification_jobs
+       SET status = "done", last_error = NULL, processed_at = NOW(), updated_at = NOW()
+       WHERE id = ?'
+    );
+    $markDone->execute([$jobId]);
+
+    $results[] = ['job_id' => $jobId, 'status' => 'done', 'template' => $templateKey];
   }
 
   return $results;

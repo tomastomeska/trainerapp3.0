@@ -66,7 +66,7 @@ try {
         id INT AUTO_INCREMENT PRIMARY KEY,
         trainer_id INT NOT NULL,
         athlete_id INT NOT NULL,
-        training_set_id INT NOT NULL,
+        training_set_id INT NULL,
         sequence_number INT NOT NULL,
         title VARCHAR(255) NOT NULL,
         status ENUM('created','sent','in_progress','completed') NOT NULL DEFAULT 'created',
@@ -91,6 +91,11 @@ try {
         CONSTRAINT fk_online_training_set FOREIGN KEY (training_set_id) REFERENCES workout_sets(id) ON DELETE RESTRICT,
         CONSTRAINT fk_online_training_subscription FOREIGN KEY (subscription_id) REFERENCES online_training_subscriptions(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $trainingSetColumn = $pdo->query("SHOW COLUMNS FROM online_trainings LIKE 'training_set_id'");
+    $trainingSetDefinition = $trainingSetColumn ? $trainingSetColumn->fetch(PDO::FETCH_ASSOC) : false;
+    if ($trainingSetDefinition && $trainingSetDefinition['Null'] !== 'YES') {
+        $pdo->exec('ALTER TABLE online_trainings MODIFY training_set_id INT NULL');
+    }
     $reviewedColumn = $pdo->query("SHOW COLUMNS FROM online_trainings LIKE 'trainer_reviewed_at'");
     if (!$reviewedColumn || !$reviewedColumn->fetch()) {
         $pdo->exec("ALTER TABLE online_trainings ADD COLUMN trainer_reviewed_at DATETIME NULL AFTER athlete_note");

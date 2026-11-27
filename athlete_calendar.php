@@ -1187,7 +1187,7 @@ renderAthleteHeader('Můj kalendář', false, true);
                     </div>
                 </div>
 
-                <div class="d-flex flex-wrap gap-2 mt-3">
+                <div class="apple-caldav-actions mt-3">
                     <button type="submit" class="btn btn-dark fw-semibold">
                         <i class="fas fa-bolt me-1"></i>Uložit CalDAV sync
                     </button>

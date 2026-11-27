@@ -362,14 +362,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            if (($notifyCoachIds !== [] || $notifyAthleteIds !== []) && isEmailQueueEnabled()) {
-                try {
-                    processEmailNotificationQueue(200, 'gallery_notification');
-                } catch (Throwable $e) {
-                    error_log('Immediate gallery email processing failed: ' . $e->getMessage());
-                }
-            }
-
             $recipientLabel = $visibility === 'all_users'
                 ? 'Trenéři i sportovci byli upozorněni.'
                 : ($notifyAthleteIds !== [] ? 'Sportovci byli upozorněni.' : 'Trenéři byli upozorněni.');

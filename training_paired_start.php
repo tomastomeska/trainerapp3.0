@@ -214,7 +214,7 @@ renderHeader('Párový trénink', false, true);
                                         <option value="">— Vyberte tréninkovou sadu —</option>
                                         <?php foreach ($sets as $s): ?>
                                         <option value="<?= $s['id'] ?>">
-                                            <?= !empty($s['is_global']) ? 'Globální: ' : '' ?><?= h($s['name']) ?><?= !empty($s['description']) ? ' - ' . h($s['description']) : '' ?>
+                                            <?= !empty($s['is_global']) ? 'TrainerApp: ' : '' ?><?= h($s['name']) ?><?= !empty($s['description']) ? ' - ' . h($s['description']) : '' ?>
                                             (<?= $s['exercise_count'] ?> <?= $s['exercise_count'] === 1 ? 'cvik' : ($s['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)
                                         </option>
                                         <?php endforeach; ?>
@@ -298,7 +298,7 @@ renderHeader('Párový trénink', false, true);
     const setOptions = `
         <option value="">— Vyberte tréninkovou sadu —</option>
         <?php foreach ($sets as $s): ?>
-        <option value="<?= $s['id'] ?>"><?= !empty($s['is_global']) ? 'Globální: ' : '' ?><?= h($s['name']) ?><?= !empty($s['description']) ? ' - ' . h($s['description']) : '' ?> (<?= $s['exercise_count'] ?> <?= $s['exercise_count'] === 1 ? 'cvik' : ($s['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)</option>
+        <option value="<?= $s['id'] ?>"><?= !empty($s['is_global']) ? 'TrainerApp: ' : '' ?><?= h($s['name']) ?><?= !empty($s['description']) ? ' - ' . h($s['description']) : '' ?> (<?= $s['exercise_count'] ?> <?= $s['exercise_count'] === 1 ? 'cvik' : ($s['exercise_count'] < 5 ? 'cviky' : 'cviků') ?>)</option>
         <?php endforeach; ?>
     `;
 

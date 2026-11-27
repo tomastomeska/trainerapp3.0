@@ -24,6 +24,21 @@ function surveyAudienceMatches(string $audience, string $role): bool
         || ($audience === 'coaches' && $role === 'coach');
 }
 
+function surveyIsClosed(array $survey, ?int $now = null): bool
+{
+    return $survey['status'] === 'ended'
+        || ($survey['expires_at'] !== null && strtotime((string)$survey['expires_at']) < ($now ?? time()));
+}
+
+function surveyListCategory(array $survey, ?int $now = null): string
+{
+    if (surveyIsClosed($survey, $now)) {
+        return 'archive';
+    }
+
+    return !empty($survey['response_id']) ? 'completed' : 'active';
+}
+
 function surveyFetchForUser(PDO $pdo, string $role, int $userId, bool $includeArchived = false): array
 {
     if (!surveySchemaAvailable($pdo)) {

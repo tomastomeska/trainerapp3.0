@@ -26,7 +26,7 @@ $items = $stmtItems->fetchAll();
         <span class="fw-bold">
             <i class="fas <?= $isGlobal ? 'fa-globe' : 'fa-layer-group' ?> me-2 <?= $ws['name'] === 'Flexibilní sada' ? 'text-dark' : ($isGlobal ? 'text-white' : 'text-warning') ?>"></i><?= h($displaySetName) ?>
             <?php if ($isGlobal): ?>
-                <span class="badge bg-light text-primary ms-1">Globální</span>
+                <span class="badge bg-light text-primary ms-1">TrainerApp</span>
             <?php endif; ?>
             <?php if ($isArchived): ?>
                 <span class="badge bg-secondary ms-1">Archiv</span>
@@ -64,7 +64,7 @@ $items = $stmtItems->fetchAll();
     </div>
     <div class="card-footer bg-transparent d-flex gap-2">
         <?php if ($isGlobal): ?>
-            <small class="text-muted"><i class="fas fa-lock me-1"></i>Globální tréninkovou sadu spravuje administrátor.</small>
+            <small class="text-muted"><i class="fas fa-lock me-1"></i>TrainerApp sadu spravuje administrátor.</small>
         <?php else: ?>
             <a href="<?= BASE_URL ?>/sada_edit.php?id=<?= $ws['id'] ?>"
                 class="btn btn-outline-secondary btn-sm flex-fill">

@@ -135,9 +135,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') !== 'run_c
                     $emailSent++;
                 }
             }
-            if ($emailSent > 0) {
-                processEmailNotificationQueue(200, 'athlete_message_notification');
-            }
             $emailNote = $emailSent > 0 ? ' E-mailová upozornění: ' . $emailSent . '.' : ' E-mailová upozornění se nepodařilo zařadit.';
             flash('success', 'Zpráva byla odeslána ' . count($activeAthleteIds) . ' sportovcům s aktivním přístupem.' . $emailNote);
             redirect(BASE_URL . '/admin/zprava_sportovci_detail.php?id=' . $broadcastId);

@@ -140,7 +140,7 @@ renderHeader('Návod pro trenéry', false, true);
         <ol class="mb-0">
             <li>Otevřete Profil a zkontrolujte vlastní údaje a heslo.</li>
             <li>V Cvikách připravte nebo upravte vlastní cviky; případně využijte Databázi cviků, pokud k ní máte přístup.</li>
-            <li>V záložce Moje tréninkové sady vytvořte minimálně jednu vlastní tréninkovou sadu pro začínajícího sportovce, nebo použijte vhodnou globální sadu.</li>
+            <li>V záložce Moje tréninkové sady vytvořte minimálně jednu vlastní tréninkovou sadu pro začínajícího sportovce, nebo použijte vhodnou TrainerApp sadu.</li>
             <li>V Sportovci založte nového sportovce.</li>
             <li>Po založení zkontrolujte, zda sportovec vyplnil zdravotní dotazník.</li>
             <li>V detailu sportovce spusťte první trénink nebo vložte minulý trénink.</li>
@@ -245,7 +245,7 @@ renderHeader('Návod pro trenéry', false, true);
         <h6 class="fw-bold">Jak se v Tréninkových sadách orientovat</h6>
         <ul>
             <li>Karta <strong>Flexibilní tréninková sada</strong> je samostatně nad záložkami. Je prázdná a slouží ke skládání tréninku za běhu; nelze ji archivovat.</li>
-            <li>Záložka <strong>Tréninkové sady</strong> obsahuje globální sady připravené administrátorem. Lze si prohlédnout jejich podrobnosti a použít je v tréninku, ale trenér je neupravuje.</li>
+            <li>Záložka <strong>Tréninkové sady</strong> obsahuje TrainerApp sady připravené administrátorem. Lze si prohlédnout jejich podrobnosti a použít je v tréninku, ale trenér je neupravuje.</li>
             <li>Záložka <strong>Moje tréninkové sady</strong> obsahuje sady vytvořené trenérem. Vlastní aktivní sady lze upravovat, archivovat nebo obnovit.</li>
             <li>Filtry Aktivní / Archiv / Vše se vztahují na zobrazenou kategorii. Archivovaná sada není nabízena pro nový trénink.</li>
         </ul>
@@ -265,7 +265,7 @@ renderHeader('Návod pro trenéry', false, true);
             <li>V záložce Moje tréninkové sady otevřete konkrétní vlastní sadu a klikněte na Upravit.</li>
             <li>Přidejte nebo odeberte cvik, případně změňte pořadí.</li>
             <li>Uložte změny.</li>
-            <li>Globální sady se upravují pouze v administraci; vlastní změny dělejte ve své sadě.</li>
+            <li>TrainerApp sady se upravují pouze v administraci; vlastní změny dělejte ve své sadě.</li>
         </ol>
 
         <h6 class="fw-bold mt-3">Archivace tréninkových sad (nově)</h6>

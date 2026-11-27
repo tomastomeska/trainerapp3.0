@@ -233,9 +233,7 @@ if ($action === 'send' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $chatMessageId = (int)$pdo->lastInsertId();
         $athleteName = trim((string)$athlete['first_name'] . ' ' . (string)$athlete['last_name']);
         if (!empty($athlete['email']) && isFirstChatMessageToday('admin_athlete_chat_messages', ['athlete_id' => $targetId], 'admin', $chatMessageId)) {
-            if (sendAthleteMessageNotificationEmail((string)$athlete['email'], $athleteName !== '' ? $athleteName : 'sportovče', 'Nová zpráva od administrátora', chatNotificationText($body, $attachment['name']))) {
-                processEmailNotificationQueue(200, 'athlete_message_notification');
-            }
+            sendAthleteMessageNotificationEmail((string)$athlete['email'], $athleteName !== '' ? $athleteName : 'sportovče', 'Nová zpráva od administrátora', chatNotificationText($body, $attachment['name']));
         }
     } else {
         $coachStmt = $pdo->prepare('SELECT name, username, email FROM coaches WHERE id = ? LIMIT 1');

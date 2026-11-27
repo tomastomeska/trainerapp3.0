@@ -2395,6 +2395,18 @@ body.dashboard-sidebar-layout .table-responsive {
 .exercise-block:nth-child(odd)  .card-header { background: #1e293b !important; }
 .exercise-block:nth-child(even) .card-header { background: #0f172a !important; }
 
+.apple-caldav-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+@media (max-width: 575.98px) {
+    .apple-caldav-actions > .btn {
+        width: 100%;
+    }
+}
+
 /* Keep grouped actions in one horizontal row across screen sizes. */
 :is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) {
     display: flex !important;

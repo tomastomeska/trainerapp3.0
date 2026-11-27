@@ -49,10 +49,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'resen
         }
     }
 
-    if ($queuedCount > 0) {
-        processEmailNotificationQueue(200, 'athlete_message_notification');
-    }
-
     $message = 'Znovuodeslání: ' . $queuedCount . ' e-mailů bylo zařazeno ke zpracování.';
     if ($withoutEmailCount > 0) {
         $message .= ' Sportovci bez e-mailu: ' . $withoutEmailCount . '.';

@@ -114,7 +114,7 @@ function renderAdminHeader(string $title = ''): void {
 			'type' => 'group', 'id' => 'library', 'label' => 'Globální obsah', 'icon' => 'fa-layer-group',
 			'items' => [
 				['label' => 'Cviky', 'icon' => 'fa-globe', 'href' => 'exercises.php', 'match' => ['exercises.php', 'exercise_export.php', 'exercise_import.php']],
-				['label' => 'Globální tréninkové sady', 'icon' => 'fa-boxes-stacked', 'href' => 'global_workout_sets.php', 'match' => ['global_workout_sets.php']],
+				['label' => 'TrainerApp sady', 'icon' => 'fa-boxes-stacked', 'href' => 'global_workout_sets.php', 'match' => ['global_workout_sets.php']],
 				['label' => 'Jídla', 'icon' => 'fa-utensils', 'href' => 'meals.php', 'match' => ['meals.php']],
 				['label' => 'Medaile', 'icon' => 'fa-medal', 'href' => 'medals.php', 'match' => ['medals.php']],
 				['label' => 'Galerie', 'icon' => 'fa-images', 'href' => 'gallery.php', 'match' => ['gallery.php']],

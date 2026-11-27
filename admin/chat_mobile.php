@@ -67,9 +67,7 @@ if ($person && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '')
                 )->execute([$userId, $body, $attachment['path'], $attachment['name']]);
                 $chatMessageId = (int)$pdo->lastInsertId();
                 if (!empty($person['email']) && isFirstChatMessageToday('admin_athlete_chat_messages', ['athlete_id' => $userId], 'admin', $chatMessageId)) {
-                    if (sendAthleteMessageNotificationEmail((string)$person['email'], $person['name'] !== '' ? $person['name'] : 'sportovče', 'Nová zpráva od administrátora', chatNotificationText($body, $attachment['name']))) {
-                        processEmailNotificationQueue(200, 'athlete_message_notification');
-                    }
+                    sendAthleteMessageNotificationEmail((string)$person['email'], $person['name'] !== '' ? $person['name'] : 'sportovče', 'Nová zpráva od administrátora', chatNotificationText($body, $attachment['name']));
                 }
             } else {
                 $pdo->prepare(

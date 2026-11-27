@@ -1155,7 +1155,7 @@ renderHeader('Kalendář', false, true);
 
                     <div class="small text-muted mt-2">Na iCloudu vytvorte app-specific heslo: appleid.apple.com > Sign-In and Security > App-Specific Passwords.</div>
 
-                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                    <div class="apple-caldav-actions mt-3">
                         <button type="submit" class="btn btn-warning fw-semibold"><i class="fas fa-save me-1"></i>Ulozit Apple CalDAV</button>
                         <button type="submit" class="btn btn-outline-secondary fw-semibold" name="action" value="generate_apple_caldav_url"><i class="fas fa-wand-magic-sparkles me-1"></i>Vygenerovat URL TrainerApp</button>
                         <button type="submit" class="btn btn-outline-success fw-semibold" name="run_apple_caldav_backfill" value="1" id="appleBackfillBtn"><i class="fas fa-rotate me-1"></i><span class="js-btn-label">Natáhnout dřívější události</span></button>
