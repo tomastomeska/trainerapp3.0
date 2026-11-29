@@ -2395,6 +2395,99 @@ body.dashboard-sidebar-layout .table-responsive {
 .exercise-block:nth-child(odd)  .card-header { background: #1e293b !important; }
 .exercise-block:nth-child(even) .card-header { background: #0f172a !important; }
 
+.calendar-mobile-week-list summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.calendar-mobile-week-list-items {
+    display: grid;
+    gap: .35rem;
+}
+
+.calendar-mobile-week-list-item {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: .5rem .75rem;
+    border: 1px solid #d1d5db;
+    border-radius: .5rem;
+    background: #fff;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 991.98px) {
+    #daypilotCalendar .calendar_default_colheader_inner {
+        font-size: .75rem;
+        line-height: 1.15;
+    }
+
+    #daypilotCalendar .calendar_default_rowheader_inner {
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    #daypilotCalendar .calendar_default_rowheader_minutes {
+        font-size: 8px;
+        padding: 0 1px;
+    }
+
+    #daypilotCalendar .calendar_default_event_inner {
+        padding: 2px !important;
+        overflow: hidden;
+    }
+
+    #daypilotCalendar .calendar_default_event_bar {
+        display: none !important;
+    }
+
+    #daypilotCalendar .calendar_default_event_inner > div:not(:first-child) {
+        display: none !important;
+    }
+
+    #daypilotCalendar .calendar_default_event_inner > div:first-child {
+        display: block !important;
+        font-size: 9px !important;
+        font-weight: 400 !important;
+        line-height: 1.1 !important;
+        overflow: hidden;
+        overflow-wrap: normal;
+        word-break: normal;
+        white-space: normal;
+    }
+
+    #daypilotCalendar .calendar_default_event_inner > div:first-child > div {
+        overflow: hidden;
+        text-align: left !important;
+    }
+
+    #daypilotCalendar .calendar_default_event_inner .icloud-sync-mark {
+        display: none;
+    }
+
+    #daypilotCalendar .calendar-event-title {
+        display: block;
+    }
+
+    #daypilotCalendar .calendar-event-word {
+        display: inline-block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: top;
+        white-space: nowrap;
+    }
+
+    #daypilotCalendar .calendar-mobile-busy .calendar_default_event_inner {
+        font-size: 0 !important;
+    }
+
+    #daypilotCalendar .calendar-mobile-busy .calendar_default_event_inner > div {
+        display: none !important;
+    }
+}
+
 .apple-caldav-actions {
     display: flex;
     flex-wrap: wrap;
@@ -2408,27 +2501,27 @@ body.dashboard-sidebar-layout .table-responsive {
 }
 
 /* Keep grouped actions in one horizontal row across screen sizes. */
-:is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) {
+:is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):not(.tp-editor-actions):not(.tp-week-actions):not(.tp-modal-actions):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     column-gap: .5rem;
 }
 
-:is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > .btn {
+:is(.d-flex, .d-grid):not(.btn-group):not(.training-session-header-actions):not(.calendar-week-legend):not(.tp-editor-actions):not(.tp-week-actions):not(.tp-modal-actions):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > .btn {
     flex: 1 1 0;
     min-width: 0;
     width: auto !important;
     white-space: normal;
 }
 
-:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > form {
+:is(.d-flex, .d-grid):not(.btn-group):not(.tp-editor-actions):not(.tp-week-actions):not(.tp-modal-actions):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > form {
     flex: 1 1 0;
     min-width: 0;
     width: auto !important;
 }
 
-:is(.d-flex, .d-grid):not(.btn-group):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > form > .btn {
+:is(.d-flex, .d-grid):not(.btn-group):not(.tp-editor-actions):not(.tp-week-actions):not(.tp-modal-actions):has(> .btn ~ .btn, > .btn ~ form, > form ~ .btn, > form ~ form) > form > .btn {
     width: 100%;
     min-width: 0;
     white-space: normal;

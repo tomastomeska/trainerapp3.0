@@ -428,6 +428,37 @@ renderHeader('Kalendář', false, true);
             justify-content: flex-start;
         }
     }
+
+    .calendar-mobile-week-navigation {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .35rem;
+    }
+
+    .calendar-mobile-week-navigation .btn {
+        padding-inline: .2rem;
+        font-size: .75rem;
+        white-space: nowrap;
+    }
+
+    #lockDeleteChoice {
+        width: min(460px, calc(100% - 2rem));
+    }
+
+    @media (max-width: 991.98px) {
+        html,
+        body {
+            overflow-x: clip;
+        }
+
+        .calendar-mobile-week-navigation {
+            position: sticky;
+            top: 0;
+            z-index: 1010;
+            padding: .25rem 0;
+            background: #f1f5f9;
+        }
+    }
 </style>
 
 <style>
@@ -789,14 +820,16 @@ renderHeader('Kalendář', false, true);
     }
 
     #daypilotCard .card-body {
-        overflow: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
         max-height: calc(100vh - 170px);
         max-height: calc(100dvh - 170px);
         -webkit-overflow-scrolling: touch;
     }
 
     #daypilotCalendar {
-        min-width: 860px;
+        min-width: 0;
+        width: 100%;
     }
 
     #legacyCalendarGridCard {
@@ -916,13 +949,13 @@ renderHeader('Kalendář', false, true);
         <a href="<?= BASE_URL ?>/dashboard.php" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-house me-1"></i>Domů
         </a>
-        <button class="btn btn-outline-secondary btn-sm" id="prevWeekBtn">
+        <button class="btn btn-outline-secondary btn-sm d-none d-lg-inline-block" id="prevWeekBtn">
             <i class="fas fa-chevron-left me-1"></i>Předchozí týden
         </button>
-        <button class="btn btn-outline-dark btn-sm" id="todayWeekBtn">
+        <button class="btn btn-outline-dark btn-sm d-none d-lg-inline-block" id="todayWeekBtn">
             Tento týden
         </button>
-        <button class="btn btn-outline-secondary btn-sm" id="nextWeekBtn">
+        <button class="btn btn-outline-secondary btn-sm d-none d-lg-inline-block" id="nextWeekBtn">
             Další týden<i class="fas fa-chevron-right ms-1"></i>
         </button>
         <input type="month" class="form-control form-control-sm" id="weekMonthJumpInput" style="max-width: 170px;">
@@ -1020,11 +1053,21 @@ renderHeader('Kalendář', false, true);
 
 <section class="calendar-print-sheet" id="calendarPrintSheet" aria-hidden="true"></section>
 
+<details class="calendar-mobile-week-list card border-0 shadow-sm mb-2 d-lg-none">
+    <summary class="card-body py-2">Seznam událostí týdne</summary>
+    <div class="card-body pt-0" id="calendarMobileWeekList"></div>
+</details>
+<nav class="calendar-mobile-week-navigation d-lg-none mb-2" aria-label="Přepínání týdnů">
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="mobilePrevWeekBtn" aria-label="Předchozí týden">
+        <i class="fas fa-chevron-left me-1" aria-hidden="true"></i>Předchozí
+    </button>
+    <button type="button" class="btn btn-outline-dark btn-sm" id="mobileTodayWeekBtn">Tento týden</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="mobileNextWeekBtn" aria-label="Následující týden">
+        Další<i class="fas fa-chevron-right ms-1" aria-hidden="true"></i>
+    </button>
+</nav>
 <div class="card border-0 shadow-sm mb-3" id="daypilotCard">
     <div class="card-body p-2 p-md-3">
-        <div class="small text-muted mb-2 d-lg-none">
-            <i class="fas fa-hand-point-right me-1"></i>Kalendář na mobilu posunete vodorovně tahem.
-        </div>
         <div id="daypilotCalendar"></div>
     </div>
 </div>
@@ -1392,10 +1435,73 @@ renderHeader('Kalendář', false, true);
 .event-advanced summary::after { content: '\f078'; float: right; font-family: 'Font Awesome 6 Free'; font-weight: 900; transition: transform .15s ease; }
 .event-advanced[open] summary::after { transform: rotate(180deg); }
 .event-advanced-body { border-top: 1px solid #d9dee5; padding: .85rem; }
+.calendar-slot-actions { display: grid; gap: .5rem; }
 @media (max-width: 420px) {
     .event-type-grid { grid-template-columns: 1fr; gap: .4rem; }
 }
+#eventModal .event-modal-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: .5rem;
+}
+#eventModal .event-modal-actions > .btn {
+    width: 100%;
+    min-width: 0;
+    margin: 0 !important;
+}
+#eventModal .event-modal-actions > button[data-bs-dismiss="modal"] {
+    grid-column: 1;
+}
+#eventModal .event-modal-actions > button[type="submit"] {
+    grid-column: 2;
+}
+@media (max-width: 575.98px) {
+    #eventModal .event-modal-actions > .btn { min-height: 44px; }
+}
 </style>
+
+<div class="modal fade" id="eventPreviewModal" tabindex="-1" aria-labelledby="eventPreviewHeading" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="eventPreviewHeading"><i class="fas fa-calendar-day me-2 text-warning"></i>Detail události</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Zavřít"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3"><div class="small text-muted">Jméno nebo název</div><div class="fw-semibold" id="eventPreviewTitle"></div></div>
+                <div class="mb-3"><div class="small text-muted">Místo konání</div><div class="fw-semibold" id="eventPreviewLocation"></div></div>
+                <div><div class="small text-muted">Termín</div><div class="fw-semibold" id="eventPreviewWhen"></div></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Zavřít</button>
+                <button type="button" class="btn btn-warning fw-semibold" id="eventPreviewEditBtn"><i class="fas fa-pen me-1"></i>Editovat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="calendarSlotModal" tabindex="-1" aria-labelledby="calendarSlotHeading" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="calendarSlotHeading"></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Zavřít"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3"><div class="small text-muted">Termín</div><div class="fw-semibold" id="calendarSlotWhen"></div></div>
+                <div class="mb-3 d-none" id="calendarSlotNoteRow"><div class="small text-muted">Poznámka</div><div class="fw-semibold" id="calendarSlotNote"></div></div>
+                <div class="calendar-slot-actions">
+                    <button type="button" class="btn btn-warning fw-semibold" id="calendarSlotAddEvent"><i class="fas fa-calendar-plus me-1"></i>Přidat událost</button>
+                    <button type="button" class="btn btn-outline-dark fw-semibold" id="calendarSlotAddLock"><i class="fas fa-lock me-1"></i>Uzamknout čas</button>
+                    <button type="button" class="btn btn-warning fw-semibold" id="calendarSlotEditLock"><i class="fas fa-pen me-1"></i>Editovat / odemknout</button>
+                    <button type="button" class="btn btn-warning fw-semibold" id="calendarSlotUnlock"><i class="fas fa-lock-open me-1"></i>Odemknout vybraný interval</button>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Zavřít</button></div>
+        </div>
+    </div>
+</div>
 
 <div class="modal fade" id="eventModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
@@ -1676,7 +1782,7 @@ renderHeader('Kalendář', false, true);
                     <div id="paymentInfo" class="alert alert-success py-2 px-3 mt-3 mb-0 d-none"></div>
                     <div id="requestInfo" class="request-banner mt-3 d-none"></div>
                 </div>
-                <div class="modal-footer d-flex justify-content-between">
+                <div class="modal-footer justify-content-between event-modal-actions">
                     <button type="button" class="btn btn-outline-danger me-auto d-none" id="deleteEventBtn">
                         <i class="fas fa-trash me-1"></i>Smazat
                     </button>
@@ -1694,9 +1800,25 @@ renderHeader('Kalendář', false, true);
             </form>
         </div>
     </div>
+    <dialog id="lockDeleteChoice" class="border-0 rounded shadow p-0" aria-labelledby="lockDeleteChoiceTitle" aria-describedby="lockDeleteChoiceDescription">
+        <form method="dialog">
+            <div class="modal-header">
+                <h5 class="modal-title" id="lockDeleteChoiceTitle">Smazat uzamčení</h5>
+            </div>
+            <div class="modal-body" id="lockDeleteChoiceDescription">
+                Toto uzamčení se opakuje. Tlačítko OK smaže celé uzamčení včetně všech opakování. Tlačítko Pouze toto smaže uzamčení jen v tomto dni; ostatní týdny zůstanou uzamčené.
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-danger" value="series">OK</button>
+                <button type="submit" class="btn btn-outline-danger" value="single">Pouze toto</button>
+                <button type="submit" class="btn btn-secondary" value="cancel" autofocus>Zrušit</button>
+            </div>
+        </form>
+    </dialog>
 </div>
 
 <script src="https://unpkg.com/@daypilot/daypilot-lite-javascript@5.6.0/daypilot-javascript.min.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/calendar-mobile-week.js?v=<?= (int)@filemtime(__DIR__ . '/assets/js/calendar-mobile-week.js') ?>"></script>
 <script src="<?= BASE_URL ?>/assets/js/calendar-replacement-choice.js"></script>
 
 <script>
@@ -1707,7 +1829,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const eventModalEl = document.getElementById('eventModal');
     const eventModal = new bootstrap.Modal(eventModalEl);
+    const lockDeleteChoice = document.getElementById('lockDeleteChoice');
+    lockDeleteChoice.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') event.stopPropagation();
+    });
     const eventModalTitle = document.getElementById('eventModalTitle');
+    const eventPreviewModalEl = document.getElementById('eventPreviewModal');
+    const eventPreviewModal = new bootstrap.Modal(eventPreviewModalEl);
+    const eventPreviewEditBtn = document.getElementById('eventPreviewEditBtn');
+    let previewEvent = null;
+    const calendarSlotModalEl = document.getElementById('calendarSlotModal');
+    const calendarSlotModal = new bootstrap.Modal(calendarSlotModalEl);
+    const calendarSlotAddEvent = document.getElementById('calendarSlotAddEvent');
+    const calendarSlotAddLock = document.getElementById('calendarSlotAddLock');
+    const calendarSlotEditLock = document.getElementById('calendarSlotEditLock');
+    const calendarSlotUnlock = document.getElementById('calendarSlotUnlock');
+    const calendarSlotButtons = [calendarSlotAddEvent, calendarSlotAddLock, calendarSlotEditLock, calendarSlotUnlock];
+    let selectedCalendarSlot = null;
 
     const eventForm = document.getElementById('eventForm');
     const eventIdInput = document.getElementById('eventId');
@@ -1763,6 +1901,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const deleteAllLocksBtn = document.getElementById('deleteAllLocksBtn');
     const approveEventBtn = document.getElementById('approveEventBtn');
     const daypilotCalendarEl = document.getElementById('daypilotCalendar');
+    window.TrainerCalendarMobileWeek.observeTitles(daypilotCalendarEl);
     const daypilotCard = document.getElementById('daypilotCard');
     const monthListMonthInput = document.getElementById('monthListMonth');
     const monthListBody = document.getElementById('monthListBody');
@@ -1783,6 +1922,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const prevWeekBtn = document.getElementById('prevWeekBtn');
     const nextWeekBtn = document.getElementById('nextWeekBtn');
     const todayWeekBtn = document.getElementById('todayWeekBtn');
+    const mobilePrevWeekBtn = document.getElementById('mobilePrevWeekBtn');
+    const mobileNextWeekBtn = document.getElementById('mobileNextWeekBtn');
+    const mobileTodayWeekBtn = document.getElementById('mobileTodayWeekBtn');
     const urlParams = new URLSearchParams(window.location.search);
     const focusDateParam = (urlParams.get('focus_date') || '').trim();
     let pendingFocusEventId = Number(urlParams.get('focus_event') || 0);
@@ -1797,6 +1939,9 @@ document.addEventListener('DOMContentLoaded', () => {
             prevWeekBtn,
             nextWeekBtn,
             todayWeekBtn,
+            mobilePrevWeekBtn,
+            mobileNextWeekBtn,
+            mobileTodayWeekBtn,
             weekMonthJumpInput,
             weekRangeJumpSelect,
             monthListMonthInput,
@@ -1905,8 +2050,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const czechDayShort = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
     const hourStart = 5;
     const hourEnd = 22;
-    const isCompactMobile = window.matchMedia('(max-width: 991.98px)').matches;
-    const calendarCellHeight = isCompactMobile ? 62 : 84;
+    const calendarCompactMedia = window.matchMedia('(max-width: 991.98px)');
+    let calendarCellHeight = calendarCompactMedia.matches ? 62 : 84;
     const eventColorSchemes = {
         blue: { backColor: '#0ea5e9', barColor: '#0284c7', fontColor: '#ffffff' },
         green: { backColor: '#22c55e', barColor: '#16a34a', fontColor: '#ffffff' },
@@ -1935,6 +2080,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let events = [];
     let locks = [];
     let dayPilotCalendar = null;
+    calendarCompactMedia.addEventListener('change', () => {
+        calendarCellHeight = calendarCompactMedia.matches ? 62 : 84;
+        if (dayPilotCalendar) renderDayPilotCalendar();
+    });
     let currentTimeSlotKey = '';
     let activeEvent = null;
     let rescheduleOriginEventIds = new Set();
@@ -2258,8 +2407,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? [athleteLabel || 'Párový trénink', event.location || 'Bez místa', timeLabel, statusMeta.label, replacementLabel, paymentLabel].filter(Boolean).join('\n')
                 : [title, event.location || 'Bez místa', detailLine].filter(Boolean).join('\n'),
             html: isPairedTraining
-                ? `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:8px;font-weight:700;line-height:1.1;font-size:12px;margin-bottom:4px;"><div>${escapeHtml(athleteNames[0])}</div><div style="text-align:right;">${escapeHtml(athleteNames[1])}</div></div><div style="display:flex;align-items:center;justify-content:center;font-weight:600;line-height:1.2;">${syncBadgeHtml}<span>${escapeHtml(event.location || 'Bez místa')}</span></div><div style="text-align:center;font-weight:600;line-height:1.2;">${escapeHtml(timeLabel)}</div><div style="text-align:center;line-height:1.1;margin-top:3px;">${badgeHtml}</div>`
-                : `<div style="display:flex;align-items:center;font-weight:700;line-height:1.15;font-size:12px;">${syncBadgeHtml}<span>${escapeHtml(title)}</span></div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(event.location || 'Bez místa')}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div><div style="margin-top:3px;">${badgeHtml}</div>`,
+                ? `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:8px;font-weight:700;line-height:1.1;font-size:12px;margin-bottom:4px;"><div><span class="calendar-event-title">${window.TrainerCalendarMobileWeek.titleHtml(athleteNames[0], escapeHtml)}</span></div><div style="text-align:right;"><span class="calendar-event-title">${window.TrainerCalendarMobileWeek.titleHtml(athleteNames[1], escapeHtml)}</span></div></div><div style="display:flex;align-items:center;justify-content:center;font-weight:600;line-height:1.2;">${syncBadgeHtml}<span>${escapeHtml(event.location || 'Bez místa')}</span></div><div style="text-align:center;font-weight:600;line-height:1.2;">${escapeHtml(timeLabel)}</div><div style="text-align:center;line-height:1.1;margin-top:3px;">${badgeHtml}</div>`
+                : `<div style="display:flex;align-items:center;font-weight:700;line-height:1.15;font-size:12px;">${syncBadgeHtml}<span class="calendar-event-title">${window.TrainerCalendarMobileWeek.titleHtml(title, escapeHtml)}</span></div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(event.location || 'Bez místa')}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div><div style="margin-top:3px;">${badgeHtml}</div>`,
             toolTip: `${title}${time}${place}${athleteInfo}${statusLine}${replacementSourceStart ? `\nNáhrada za ${formatDateCs(replacementSourceStart)} v ${formatTimeCs(replacementSourceStart)}` : ''}${rescheduleLine}${paymentLabel ? `\nStav úhrady: ${paymentLabel}` : ''}${event.is_caldav_synced ? '\nSynchronizováno do iCloud' : ''}`,
             start: toDateTimeSecondsValue(startDate),
             end: toDateTimeSecondsValue(endDate),
@@ -2270,6 +2419,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 statusMeta.className === 'pending' ? 'coach-calendar-pending' : '',
                 statusMeta.className === 'reschedule-origin' ? 'coach-calendar-reschedule-origin' : '',
                 isPairedTraining ? 'coach-calendar-paired' : '',
+                event.is_foreign ? 'calendar-mobile-busy' : '',
             ].filter(Boolean).join(' '),
         };
     }
@@ -2382,6 +2532,7 @@ document.addEventListener('DOMContentLoaded', () => {
             backColor: '#9ca3af',
             barColor: '#6b7280',
             fontColor: '#111827',
+            cssClass: 'calendar-mobile-busy',
             moveDisabled: true,
             resizeDisabled: true,
         };
@@ -2723,6 +2874,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 weekStarts: 1,
                 cellDuration: 60,
                 cellHeight: calendarCellHeight,
+                hourWidth: calendarCompactMedia.matches ? 38 : 45,
                 eventArrangement: 'SideBySide',
                 useEventBoxes: 'Never',
                 showNonBusiness: false,
@@ -2737,8 +2889,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     const holidayName = getCzechHolidayName(dayKey);
                     if (headerDate) {
                         const titleAttr = holidayName ? ` title="${escapeHtml(holidayName)}"` : '';
-                        const holidayLine = holidayName ? '<span class="trainerapp-holiday-label">Svátek</span>' : '';
-                        args.header.html = `<span${titleAttr}>${czechDayNamesFull[headerDate.getDay()]}<br>${headerDate.getDate()}. ${headerDate.getMonth() + 1}. ${headerDate.getFullYear()}${holidayLine}</span>`;
+                        const holidayLine = holidayName && !calendarCompactMedia.matches ? '<span class="trainerapp-holiday-label">Svátek</span>' : '';
+                        const label = calendarCompactMedia.matches
+                            ? `${headerDate.getDate()}.<br>${['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'][headerDate.getDay()]}`
+                            : `${czechDayNamesFull[headerDate.getDay()]}<br>${headerDate.getDate()}. ${headerDate.getMonth() + 1}. ${headerDate.getFullYear()}`;
+                        args.header.html = `<span${titleAttr}>${label}${holidayLine}</span>`;
                     }
                     const today = new DayPilot.Date().getDatePart().toString();
                     if (args.header.start.getDatePart().toString() === today) {
@@ -2760,14 +2915,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
 
-                    openEventModal(null, rangeStart);
-
-                    if (isRangeLocked(rangeStart, rangeEnd)) {
-                        eventIsLockInput.checked = true;
-                        lockUnlockModeInput.checked = true;
-                        setLockRangeControls(rangeStart, rangeEnd);
-                        updateModeUI();
-                    }
+                    openCalendarRange(rangeStart, rangeEnd, isRangeLocked(rangeStart, rangeEnd));
                 },
                 onEventClick: (args) => {
                     const clickedId = String(args.e.id());
@@ -2775,14 +2923,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         const lockId = Number(clickedId.replace('lock-', ''));
                         const lock = locks.find((item) => Number(item.id) === lockId);
                         if (lock) {
-                            openEventModal(null, null, lock);
+                            openCalendarLock(lock);
                         }
                         return;
                     }
 
                     const event = events.find((item) => String(item.id) === clickedId);
                     if (event) {
-                        openEventModal(event);
+                        openCalendarEvent(event);
                     }
                 },
                 onBeforeCellRender: (args) => {
@@ -2819,8 +2967,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
         dayPilotCalendar.update({
             startDate: toDateKey(currentWeekStart),
+            hourWidth: calendarCompactMedia.matches ? 38 : 45,
+            cellHeight: calendarCellHeight,
             events: [...locks.map(toDayPilotLockEvent), ...events.map(toDayPilotEvent)],
         });
+        window.TrainerCalendarMobileWeek.fitTitles(daypilotCalendarEl);
+        window.TrainerCalendarMobileWeek.renderList(document.getElementById('calendarMobileWeekList'), [
+            ...events.map((event) => ({
+                start: fromSqlDateTime(event.starts_at),
+                end: fromSqlDateTime(event.ends_at),
+                label: [getEventTitle(event), event.is_foreign ? '' : event.location].filter(Boolean).join(' · '),
+                open: () => openCalendarEvent(event),
+            })),
+            ...locks.map((lock) => ({
+                start: fromSqlDateTime(lock.starts_at),
+                end: fromSqlDateTime(lock.ends_at),
+                label: lock.note ? `Uzamčeno · ${lock.note}` : 'Uzamčeno',
+                open: () => openCalendarLock(lock),
+            })),
+        ], formatDateCs, formatTimeCs);
         const now = new Date();
         currentTimeSlotKey = `${toDateKey(now)}-${now.getHours()}`;
         daypilotCalendarEl.style.setProperty('--trainer-current-time-offset', `${calendarCellHeight * now.getMinutes() / 60}px`);
@@ -3010,7 +3175,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                         btn.addEventListener('click', (e) => {
                             e.stopPropagation();
-                            openEventModal(event);
+                            openCalendarEvent(event);
                         });
                         td.appendChild(btn);
                     });
@@ -3027,14 +3192,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 td.addEventListener('click', () => {
-                    if (locked) {
-                        openEventModal(null, slotStart);
-                        eventIsLockInput.checked = true;
-                        lockUnlockModeInput.checked = true;
-                        updateModeUI();
-                        return;
-                    }
-                    openEventModal(null, slotStart);
+                    const slotEnd = new Date(slotStart);
+                    slotEnd.setHours(slotEnd.getHours() + 1);
+                    openCalendarRange(slotStart, slotEnd, locked);
                 });
 
                 tr.appendChild(td);
@@ -3402,6 +3562,108 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTrainingTiles(payload.success ? (payload.items || []) : []);
         if (!payload.success) trainingTiles.innerHTML = `<div class="col-12 text-danger">${escapeHtml(payload.error || 'Načtení tréninků selhalo.')}</div>`;
     }
+
+    function calendarRangeLabel(start, end) {
+        const endDate = toDateKey(start) === toDateKey(end) ? '' : `${formatDateCs(end)} `;
+        return `${formatDateCs(start)} ${formatTimeCs(start)} – ${endDate}${formatTimeCs(end)}`;
+    }
+
+    function switchCalendarModal(modalEl, modal, buttons, openNext) {
+        if (buttons.some((button) => button.disabled)) return;
+        buttons.forEach((button) => { button.disabled = true; });
+        const onShown = () => modal.hide();
+        modalEl.addEventListener('shown.bs.modal', onShown);
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            modalEl.removeEventListener('shown.bs.modal', onShown);
+            buttons.forEach((button) => { button.disabled = false; });
+            openNext();
+        }, { once: true });
+        modal.hide();
+    }
+
+    function openCalendarEvent(event) {
+        if (!calendarCompactMedia.matches) {
+            openEventModal(event);
+            return;
+        }
+
+        const start = fromSqlDateTime(event.starts_at);
+        const end = fromSqlDateTime(event.ends_at);
+        previewEvent = event;
+        eventPreviewEditBtn.disabled = false;
+        document.getElementById('eventPreviewTitle').textContent = getEventTitle(event);
+        document.getElementById('eventPreviewLocation').textContent = event.location || 'Bez místa';
+        document.getElementById('eventPreviewWhen').textContent = calendarRangeLabel(start, end);
+        eventPreviewModal.show();
+    }
+
+    function editPreviewEvent() {
+        if (!previewEvent) return;
+        const event = previewEvent;
+        switchCalendarModal(eventPreviewModalEl, eventPreviewModal, [eventPreviewEditBtn], () => openEventModal(event));
+    }
+
+    eventPreviewEditBtn.addEventListener('click', editPreviewEvent);
+
+    function openCalendarSlotPreview(start, end, lock, lockedRange) {
+        selectedCalendarSlot = { start, end, lock, lockedRange };
+        const isLock = Boolean(lock);
+        document.getElementById('calendarSlotHeading').textContent = isLock || lockedRange ? 'Uzamčený čas' : 'Volný termín';
+        document.getElementById('calendarSlotWhen').textContent = calendarRangeLabel(start, end);
+        document.getElementById('calendarSlotNote').textContent = lock && lock.note ? lock.note : '';
+        document.getElementById('calendarSlotNoteRow').classList.toggle('d-none', !lock || !lock.note);
+        calendarSlotButtons.forEach((button) => { button.disabled = false; });
+        calendarSlotAddEvent.classList.toggle('d-none', isLock || lockedRange);
+        calendarSlotAddLock.classList.toggle('d-none', isLock || lockedRange);
+        calendarSlotEditLock.classList.toggle('d-none', !isLock);
+        calendarSlotUnlock.classList.toggle('d-none', isLock || !lockedRange);
+        calendarSlotModal.show();
+    }
+
+    function openCalendarLock(lock) {
+        if (!calendarCompactMedia.matches) {
+            openEventModal(null, null, lock);
+            return;
+        }
+        openCalendarSlotPreview(fromSqlDateTime(lock.starts_at), fromSqlDateTime(lock.ends_at), lock, false);
+    }
+
+    function openCalendarRange(start, end, lockedRange) {
+        if (calendarCompactMedia.matches) {
+            openCalendarSlotPreview(start, end, null, lockedRange);
+            return;
+        }
+        openEventModal(null, start);
+        if (lockedRange) {
+            eventIsLockInput.checked = true;
+            lockUnlockModeInput.checked = true;
+            setLockRangeControls(start, end);
+            updateModeUI();
+        }
+    }
+
+    function openSlotEditor(mode) {
+        if (!selectedCalendarSlot) return;
+        const { start, end, lock } = selectedCalendarSlot;
+        switchCalendarModal(calendarSlotModalEl, calendarSlotModal, calendarSlotButtons, () => {
+            if (mode === 'edit') {
+                openEventModal(null, null, lock);
+                return;
+            }
+            openEventModal(null, start);
+            if (mode === 'lock' || mode === 'unlock') {
+                eventIsLockInput.checked = true;
+                lockUnlockModeInput.checked = mode === 'unlock';
+                setLockRangeControls(start, end);
+                updateModeUI();
+            }
+        });
+    }
+
+    calendarSlotAddEvent.addEventListener('click', () => openSlotEditor('event'));
+    calendarSlotAddLock.addEventListener('click', () => openSlotEditor('lock'));
+    calendarSlotEditLock.addEventListener('click', () => openSlotEditor('edit'));
+    calendarSlotUnlock.addEventListener('click', () => openSlotEditor('unlock'));
 
     function openEventModal(event = null, slotDate = null, lock = null) {
         clearError(eventError);
@@ -4003,6 +4265,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (trainingMonthSelect) trainingMonthSelect.value = trainingMonth;
 
+    function askLockDeleteScope() {
+        return new Promise((resolve) => {
+            lockDeleteChoice.returnValue = '';
+            lockDeleteChoice.addEventListener('close', () => resolve(lockDeleteChoice.returnValue), { once: true });
+            lockDeleteChoice.showModal();
+        });
+    }
+
     deleteEventBtn.addEventListener('click', async () => {
         const finishDelete = beginBusyButton(deleteEventBtn, 'Mazu...');
         if (!finishDelete) {
@@ -4018,8 +4288,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let deleteScope = 'single';
             if (activeLockSeriesId) {
-                const deleteSeries = confirm('Toto uzamčení je součástí opakované série. Chcete zrušit celou sérii?\n\nOK = celá série\nStorno = pouze tento termín');
-                deleteScope = deleteSeries ? 'series' : 'single';
+                deleteScope = await askLockDeleteScope();
+                if (deleteScope !== 'series' && deleteScope !== 'single') {
+                    return;
+                }
             } else if (!confirm('Opravdu chcete toto uzamčení smazat?')) {
                 return;
             }
@@ -4140,6 +4412,10 @@ document.addEventListener('DOMContentLoaded', () => {
         navigationMonthValue = `${currentWeekStart.getFullYear()}-${String(currentWeekStart.getMonth() + 1).padStart(2, '0')}`;
         await loadWeekData();
     });
+
+    mobilePrevWeekBtn.addEventListener('click', () => prevWeekBtn.click());
+    mobileTodayWeekBtn.addEventListener('click', () => todayWeekBtn.click());
+    mobileNextWeekBtn.addEventListener('click', () => nextWeekBtn.click());
 
     bindImmediateMonthPicker(weekMonthJumpInput, async (monthValue) => {
         navigationMonthValue = monthValue;
@@ -4300,6 +4576,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     startDate: toDateKey(currentWeekStart),
                     events: [...locks.map(toDayPilotLockEvent), ...events.map(toDayPilotEvent)],
                 });
+                window.TrainerCalendarMobileWeek.fitTitles(daypilotCalendarEl);
             }
         } else if (calendarGrid) {
             calendarGrid.querySelectorAll('.slot-cell').forEach((cell) => {

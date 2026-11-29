@@ -7,6 +7,7 @@ require_once __DIR__ . '/includes/health_questionnaire.php';
 require_once __DIR__ . '/includes/medals.php';
 require_once __DIR__ . '/includes/calculators.php';
 require_once __DIR__ . '/includes/diary_reminder_helpers.php';
+require_once __DIR__ . '/includes/training_plan_schema.php';
 
 if (!function_exists('getAthleteWeightLogById')) {
     function getAthleteWeightLogById(int $logId, int $athleteId = 0): ?array {
@@ -155,6 +156,42 @@ requireAthleteLogin();
 
 $athleteId = (int)getCurrentAthleteId();
 $pdo = getDB();
+trainingPlansEnsureSchema($pdo);
+$athletePlanNotice = ['available_plans' => [], 'ready_count' => 0, 'locked_days' => null, 'locked_date' => null];
+$futurePlansStmt = $pdo->prepare(
+    "SELECT id, name, status, is_template, sent_at, valid_from, valid_to
+     FROM training_plans
+     WHERE athlete_id = ? AND is_template = 0 AND sent_at IS NOT NULL
+       AND status IN ('active', 'completed')
+     ORDER BY valid_from ASC, valid_to ASC, updated_at DESC"
+);
+$futurePlansStmt->execute([$athleteId]);
+$todayForPlans = date('Y-m-d');
+foreach ($futurePlansStmt->fetchAll(PDO::FETCH_ASSOC) as $futurePlan) {
+    if (trainingPlanAthleteCanView($futurePlan, $todayForPlans)) {
+        $category = trainingPlanPeriodCategory(
+            $futurePlan['valid_from'] ?? null,
+            $futurePlan['valid_to'] ?? null,
+            $todayForPlans
+        );
+        $futurePlan['period_category'] = $category;
+        $athletePlanNotice['available_plans'][] = $futurePlan;
+        if ($category === 'future') {
+            $athletePlanNotice['ready_count']++;
+        }
+        continue;
+    }
+
+    if (trainingPlanPeriodCategory($futurePlan['valid_from'] ?? null, $futurePlan['valid_to'] ?? null, $todayForPlans) !== 'future') {
+        continue;
+    }
+
+    $unlockDate = trainingPlanAthleteUnlockDate($futurePlan);
+    if ($unlockDate !== null && $athletePlanNotice['locked_date'] === null) {
+        $athletePlanNotice['locked_date'] = $unlockDate;
+        $athletePlanNotice['locked_days'] = (int)(new DateTimeImmutable($todayForPlans))->diff(new DateTimeImmutable($unlockDate))->days;
+    }
+}
 $diaryActiveReminderCount = 0;
 try {
     $diaryActiveReminderCount = diaryCountUpcomingReminders($pdo, 'athlete', $athleteId);

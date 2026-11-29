@@ -38,3 +38,4 @@ Thumbs.db
 vendor/
 composer.lock
 !dependencies/webpush/composer.lock
+!composer.lock

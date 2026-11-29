@@ -1,0 +1,9 @@
+{
+    "require": {
+        "dompdf/dompdf": "^3.1"
+    },
+    "config": {
+        "disable-tls": false,
+        "secure-http": true
+    }
+}

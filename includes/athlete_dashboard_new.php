@@ -31,6 +31,7 @@
  * @var string $supportQrNote
  * @var array{settings: array, latest: array, height: array}|null $calculatorProfile
  * @var int $diaryActiveReminderCount
+ * @var array{available_plans: array, ready_count: int, locked_date: string|null, locked_days: int|null} $athletePlanNotice
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
 require_once __DIR__ . '/info_channel_notification.php';
@@ -443,6 +444,56 @@ renderAthleteHeader('Profil sportovce', false, true, true);
 </div>
 
 <?php require __DIR__ . '/athlete_quick_menu.php'; ?>
+
+<?php if ($athletePlanNotice['available_plans'] || $athletePlanNotice['locked_date'] !== null): ?>
+    <section class="card border-warning shadow-sm mb-4">
+        <div class="card-header bg-warning-subtle fw-bold">
+            <i class="fas fa-clipboard-list me-2 text-warning"></i>Tréninkový plán
+        </div>
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <?php if ($athletePlanNotice['available_plans']): ?>
+                    <?php if ($athletePlanNotice['ready_count'] > 0): ?>
+                        <div class="fw-semibold">
+                            <?= (int)$athletePlanNotice['ready_count'] === 1 ? 'Máte připravený nový tréninkový plán.' : 'Máte připravené nové tréninkové plány.' ?>
+                        </div>
+                    <?php else: ?>
+                        <div class="fw-semibold">Vaše dostupné tréninkové plány</div>
+                    <?php endif; ?>
+                    <ul class="list-unstyled small mb-0 mt-2">
+                        <?php foreach ($athletePlanNotice['available_plans'] as $availablePlan): ?>
+                            <?php
+                            $periodLabel = [
+                                'past' => 'Prošlý',
+                                'current' => 'Probíhající',
+                                'future' => 'Budoucí',
+                            ][$availablePlan['period_category']] ?? 'Plán';
+                            ?>
+                            <li>
+                                <a class="fw-semibold" href="<?= BASE_URL ?>/athlete_training_plan_detail.php?id=<?= (int)$availablePlan['id'] ?>">
+                                    <?= h($availablePlan['name']) ?>
+                                </a>
+                                <span class="badge bg-light text-dark border"><?= h($periodLabel) ?></span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+                <?php if ($athletePlanNotice['locked_date'] !== null): ?>
+                    <div class="fw-semibold <?= $athletePlanNotice['ready_count'] > 0 ? 'mt-2' : '' ?>">
+                        Trenér pro vás připravil další plán. Obsah se zpřístupní
+                        <?= h(date('j. n. Y', strtotime($athletePlanNotice['locked_date']))) ?>
+                        (za <?= (int)$athletePlanNotice['locked_days'] ?> dní).
+                    </div>
+                <?php endif; ?>
+            </div>
+            <?php if ($athletePlanNotice['available_plans']): ?>
+                <a href="<?= BASE_URL ?>/athlete_training_plans.php" class="btn btn-warning btn-sm fw-bold">
+                    <i class="fas fa-eye me-1"></i>Zobrazit plány
+                </a>
+            <?php endif; ?>
+        </div>
+    </section>
+<?php endif; ?>
 
 <?php if ($diaryActiveReminderCount > 0): ?>
 <a href="<?= BASE_URL ?>/diary.php" class="card bg-warning-subtle border border-warning-subtle shadow-sm mb-4 text-decoration-none text-dark">

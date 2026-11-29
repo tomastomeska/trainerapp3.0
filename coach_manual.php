@@ -343,10 +343,12 @@ renderHeader('Návod pro trenéry', false, true);
         <h6 class="fw-bold mt-3">Jak upravit nebo zrušit termín</h6>
         <ol>
             <li>Klikněte na událost v kalendáři.</li>
-            <li>Zvolte Upravit nebo Zrušit.</li>
-            <li>Při úpravě změňte potřebná pole a uložte.</li>
-            <li>Po zrušení ověřte, že událost zmizela nebo je označená jako zrušená.</li>
+            <li>Na mobilu se zobrazí detail termínu; pro změny zvolte <strong>Editovat</strong>.</li>
+            <li>Ve formuláři změňte potřebná pole a uložte, nebo zvolte <strong>Smazat</strong>.</li>
+            <li>Po smazání ověřte, že událost zmizela nebo je označená jako zrušená.</li>
         </ol>
+        <p>Na mobilu klepnutím na volný termín nejprve zvolíte přidání události nebo uzamčení času. U již uzamčeného času se zobrazí jeho přehled a možnost úpravy nebo odemknutí.</p>
+        <p>Při mazání opakovaného uzamčení zvolte <strong>OK</strong> pro smazání celé série včetně opakování nebo <strong>Pouze toto</strong> pro smazání uzamčení ve vybraném dni; ostatní týdny zůstanou uzamčené. Tlačítko <strong>Zrušit</strong> mazání přeruší.</p>
 
         <h6 class="fw-bold mt-3">Jak vyřídit žádosti sportovců</h6>
         <ol>

@@ -853,14 +853,16 @@ renderAthleteHeader('Můj kalendář', false, true);
     }
 
     #daypilotCard .card-body {
-        overflow: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
         max-height: calc(100vh - 170px);
         max-height: calc(100dvh - 170px);
         -webkit-overflow-scrolling: touch;
     }
 
     #daypilotCalendar {
-        min-width: 860px;
+        min-width: 0;
+        width: 100%;
     }
 }
 
@@ -1077,11 +1079,12 @@ renderAthleteHeader('Můj kalendář', false, true);
 </section>
 <section class="calendar-print-sheet" id="athleteCalendarPrintSheet" aria-hidden="true"></section>
 
+<details class="calendar-mobile-week-list card border-0 shadow-sm mb-2 d-lg-none">
+    <summary class="card-body py-2">Seznam událostí týdne</summary>
+    <div class="card-body pt-0" id="calendarMobileWeekList"></div>
+</details>
 <div class="card border-0 shadow-sm" id="daypilotCard">
     <div class="card-body p-2 p-md-3">
-        <div class="small text-muted mb-2 d-lg-none">
-            <i class="fas fa-hand-point-right me-1"></i>Kalendář na mobilu posunete vodorovně tahem.
-        </div>
         <div id="daypilotCalendar"></div>
     </div>
 </div>
@@ -1548,6 +1551,7 @@ renderAthleteHeader('Můj kalendář', false, true);
 </div>
 
 <script src="https://unpkg.com/@daypilot/daypilot-lite-javascript@5.6.0/daypilot-javascript.min.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/calendar-mobile-week.js?v=<?= (int)@filemtime(__DIR__ . '/assets/js/calendar-mobile-week.js') ?>"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -1555,6 +1559,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const currentAthleteId = <?= (int)$athleteId ?>;
     const weekRangeLabel = document.getElementById('weekRangeLabel');
     const daypilotCalendarEl = document.getElementById('daypilotCalendar');
+    window.TrainerCalendarMobileWeek.observeTitles(daypilotCalendarEl);
     const eventDetailModalEl = document.getElementById('eventDetailModal');
     const eventDetailModal = new bootstrap.Modal(eventDetailModalEl);
     let eventDetailModalActive = false;
@@ -1722,8 +1727,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const reserveMakeupSuggestionCache = new Map();
     const hourStart = 5;
     const hourEnd = 22;
-    const isCompactMobile = window.matchMedia('(max-width: 991.98px)').matches;
-    const calendarCellHeight = isCompactMobile ? 56 : 68;
+    const calendarCompactMedia = window.matchMedia('(max-width: 991.98px)');
+    let calendarCellHeight = calendarCompactMedia.matches ? 56 : 68;
+    calendarCompactMedia.addEventListener('change', () => {
+        calendarCellHeight = calendarCompactMedia.matches ? 56 : 68;
+        if (dayPilotCalendar) renderDayPilotCalendar();
+    });
     const eventColorSchemes = {
         blue: { backColor: '#0ea5e9', barColor: '#0284c7', fontColor: '#ffffff' },
         green: { backColor: '#22c55e', barColor: '#16a34a', fontColor: '#ffffff' },
@@ -2149,7 +2158,7 @@ document.addEventListener('DOMContentLoaded', () => {
             text: [title, detailLine].filter(Boolean).join('\n'),
             html: isForeign
                 ? `<div style="font-weight:700;line-height:1.15;font-size:12px;">${escapeHtml(title)}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div>`
-                : `<div style="display:flex;align-items:center;font-weight:700;line-height:1.15;font-size:12px;">${syncBadgeHtml}<span>${escapeHtml(title)}</span></div>${pairPartnerLabel ? `<div style="font-size:11px;line-height:1.15;margin-top:2px;font-weight:600;">${escapeHtml('s ' + pairPartnerLabel)}</div>` : ''}<div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(event.location || 'Bez místa')}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div>${replacementLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(replacementLabel)}</div>` : ''}${rescheduleLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(rescheduleLabel)}</div>` : ''}`,
+                : `<div style="display:flex;align-items:center;font-weight:700;line-height:1.15;font-size:12px;">${syncBadgeHtml}<span class="calendar-event-title">${window.TrainerCalendarMobileWeek.titleHtml(title, escapeHtml)}</span></div>${pairPartnerLabel ? `<div style="font-size:11px;line-height:1.15;margin-top:2px;font-weight:600;">${escapeHtml('s ' + pairPartnerLabel)}</div>` : ''}<div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(event.location || 'Bez místa')}</div><div style="font-size:11px;line-height:1.15;margin-top:2px;">${escapeHtml(timeLabel)}</div>${replacementLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(replacementLabel)}</div>` : ''}${rescheduleLabel ? `<div style="font-size:10px;line-height:1.1;margin-top:3px;font-weight:700;">${escapeHtml(rescheduleLabel)}</div>` : ''}`,
             toolTip: isForeign
                 ? `${title}${time}`
                 : `${title}${pairLine}${time}${place}${statusLine}${rescheduleRequest ? `\nPožádáno o změnu na ${formatDateCs(fromSqlDateTime(rescheduleRequest.starts_at))} v ${formatTimeCs(fromSqlDateTime(rescheduleRequest.starts_at))}` : ''}`
@@ -2165,6 +2174,7 @@ document.addEventListener('DOMContentLoaded', () => {
             cssClass: [
                 statusMeta.className === 'pending' ? 'coach-calendar-pending' : '',
                 nonCancelableOwnedEvent ? 'athlete-event-non-cancelable' : '',
+                isForeign ? 'calendar-mobile-busy' : '',
             ].filter(Boolean).join(' '),
             moveDisabled: true,
             resizeDisabled: true,
@@ -2310,6 +2320,7 @@ document.addEventListener('DOMContentLoaded', () => {
             backColor: '#9ca3af',
             barColor: '#6b7280',
             fontColor: '#111827',
+            cssClass: 'calendar-mobile-busy',
             moveDisabled: true,
             resizeDisabled: true,
             clickDisabled: true,
@@ -2559,6 +2570,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 startDate: toDateKey(currentWeekStart),
                 cellDuration: 60,
                 cellHeight: calendarCellHeight,
+                hourWidth: calendarCompactMedia.matches ? 38 : 45,
                 eventArrangement: 'SideBySide',
                 useEventBoxes: 'Never',
                 showNonBusiness: false,
@@ -2573,8 +2585,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     const holidayName = getCzechHolidayName(dayKey);
                     if (headerDate) {
                         const titleAttr = holidayName ? ` title="${escapeHtml(holidayName)}"` : '';
-                        const holidayLine = holidayName ? '<span class="trainerapp-holiday-label">Svátek</span>' : '';
-                        args.header.html = `<span${titleAttr}>${czechDayNamesFull[headerDate.getDay()]}<br>${headerDate.getDate()}. ${headerDate.getMonth() + 1}. ${headerDate.getFullYear()}${holidayLine}</span>`;
+                        const holidayLine = holidayName && !calendarCompactMedia.matches ? '<span class="trainerapp-holiday-label">Svátek</span>' : '';
+                        const label = calendarCompactMedia.matches
+                            ? `${headerDate.getDate()}.<br>${['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'][headerDate.getDay()]}`
+                            : `${czechDayNamesFull[headerDate.getDay()]}<br>${headerDate.getDate()}. ${headerDate.getMonth() + 1}. ${headerDate.getFullYear()}`;
+                        args.header.html = `<span${titleAttr}>${label}${holidayLine}</span>`;
                     }
                     const today = new DayPilot.Date().getDatePart().toString();
                     if (args.header.start.getDatePart().toString() === today) {
@@ -2647,8 +2662,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
         dayPilotCalendar.update({
             startDate: toDateKey(currentWeekStart),
+            hourWidth: calendarCompactMedia.matches ? 38 : 45,
+            cellHeight: calendarCellHeight,
             events: [...locks.map(toDayPilotLockEvent), ...events.map(toDayPilotEvent)],
         });
+        window.TrainerCalendarMobileWeek.fitTitles(daypilotCalendarEl);
+        window.TrainerCalendarMobileWeek.renderList(document.getElementById('calendarMobileWeekList'), [
+            ...events.map((event) => ({
+                start: fromSqlDateTime(event.starts_at),
+                end: fromSqlDateTime(event.ends_at),
+                label: [getEventTitle(event), event.is_foreign ? '' : event.location].filter(Boolean).join(' · '),
+                open: event.is_foreign ? null : () => openEventDetailModal(event),
+            })),
+            ...locks.map((lock) => ({
+                start: fromSqlDateTime(lock.starts_at),
+                end: fromSqlDateTime(lock.ends_at),
+                label: 'Uzamčeno',
+                open: null,
+            })),
+        ], formatDateCs, formatTimeCs);
         const now = new Date();
         currentTimeSlotKey = `${toDateKey(now)}-${now.getHours()}`;
         daypilotCalendarEl.style.setProperty('--trainer-current-time-offset', `${calendarCellHeight * now.getMinutes() / 60}px`);
@@ -3310,6 +3342,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 startDate: toDateKey(currentWeekStart),
                 events: [...locks.map(toDayPilotLockEvent), ...events.map(toDayPilotEvent)],
             });
+            window.TrainerCalendarMobileWeek.fitTitles(daypilotCalendarEl);
         }
     }
 
