@@ -67,9 +67,24 @@
                     state.tree = data.tree;
                     renderWeeks();
                 }
+                if (Object.prototype.hasOwnProperty.call(data, 'valid_to')) {
+                    document.getElementById('tpValidTo').value = data.valid_to || '';
+                }
                 if (Array.isArray(data.supplements)) {
                     state.supplements = data.supplements;
                     renderSupplements();
+                }
+                if (typeof data.completion_percent === 'number') {
+                    var completionProgress = document.getElementById('tpCompletionProgress');
+                    if (completionProgress) {
+                        completionProgress.textContent = String(data.completion_percent) + '% hotovo';
+                    }
+                    var planReadiness = document.getElementById('tpPlanReadiness');
+                    if (planReadiness && planReadiness.dataset.sent !== '1' && planReadiness.dataset.template !== '1') {
+                        planReadiness.textContent = data.completion_percent >= 100
+                            ? 'Připraveno k odeslání'
+                            : 'Rozpracovaný';
+                    }
                 }
                 return data;
             });
@@ -99,7 +114,15 @@
 
     function photoUrl(photoPath) {
         if (!photoPath) return '';
-        var parts = String(photoPath).split('/');
+        var storedPath = String(photoPath);
+        var uploadedPhotoPrefix = 'uploads-exercises:';
+        if (storedPath.indexOf(uploadedPhotoPrefix) === 0) {
+            var uploadedFilename = storedPath.slice(uploadedPhotoPrefix.length);
+            return /^[A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp)$/i.test(uploadedFilename)
+                ? config.uploadExerciseImageBaseUrl + encodeURIComponent(uploadedFilename)
+                : '';
+        }
+        var parts = storedPath.split('/');
         if (parts.length !== 2) return '';
         return config.imageBaseUrl + encodeURIComponent(parts[0]) + '/' + encodeURIComponent(parts[1]);
     }
@@ -404,6 +427,28 @@
         if (periodLabel) weekLabel += ' · ' + periodLabel;
         header.appendChild(el('span', 'fw-bold', weekLabel));
 
+        var completionLabel = el('label', 'form-check form-check-inline text-white small mb-0');
+        var completionCheckbox = document.createElement('input');
+        completionCheckbox.type = 'checkbox';
+        completionCheckbox.className = 'form-check-input tp-week-completion-toggle';
+        completionCheckbox.checked = Number(week.is_complete) === 1;
+        completionCheckbox.setAttribute('aria-label', 'Označit ' + weekLabel + ' jako hotový');
+        completionCheckbox.addEventListener('change', function () {
+            var previousValue = Number(week.is_complete) === 1;
+            completionCheckbox.disabled = true;
+            api('set_week_completion', {
+                week_id: week.id,
+                completed: completionCheckbox.checked
+            }).catch(function () {
+                completionCheckbox.checked = previousValue;
+            }).finally(function () {
+                completionCheckbox.disabled = false;
+            });
+        });
+        completionLabel.appendChild(completionCheckbox);
+        completionLabel.appendChild(el('span', 'form-check-label', 'Hotovo'));
+        header.appendChild(completionLabel);
+
         var buttons = el('div', 'd-flex gap-1 flex-wrap tp-week-actions');
 
         var upButton = el('button', 'btn btn-sm btn-outline-light tp-week-icon-action');
@@ -425,8 +470,8 @@
         var copyButton = el('button', 'btn btn-sm btn-outline-light tp-week-copy-action');
         copyButton.type = 'button';
         copyButton.innerHTML = '<i class="fas fa-copy me-1"></i>Kopírovat týden';
-        copyButton.title = 'Zkopírovat celý týden na konec plánu';
-        copyButton.addEventListener('click', function () { api('copy_week', { week_id: week.id }); });
+        copyButton.title = 'Přidat kopii týdne na konec nebo jí nahradit jiný týden';
+        copyButton.addEventListener('click', function () { openCopyWeekModal(week); });
         buttons.appendChild(copyButton);
 
         var deleteButton = el('button', 'btn btn-sm btn-outline-danger tp-week-icon-action');
@@ -516,6 +561,7 @@
     var exerciseModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tpExerciseModal'));
     var restModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tpRestModal'));
     var copyDayModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tpCopyDayModal'));
+    var copyWeekModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tpCopyWeekModal'));
     var supplementModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tpSupplementModal'));
 
     function openActivityModal(dayId, activity) {
@@ -593,7 +639,7 @@
         var info = document.getElementById('tpExerciseCatalogInfo');
         var catalogId = document.getElementById('tpExerciseCatalogId').value;
         info.textContent = catalogId
-            ? 'Cvik převzat z Databáze cviků (včetně fotografie).'
+            ? 'Cvik převzat z databáze cviků.'
             : '';
     }
 
@@ -641,7 +687,9 @@
             : (Array.isArray(exercise.instructions) ? exercise.instructions : []);
         document.getElementById('tpExerciseDescription').value = instructions.join('\n');
 
-        var image = Array.isArray(exercise.images) && exercise.images.length ? exercise.images[0] : '';
+        var image = exercise.sourceType === 'app' && exercise.photo
+            ? 'uploads-exercises:' + exercise.photo
+            : (Array.isArray(exercise.images) && exercise.images.length ? exercise.images[0] : '');
         setExercisePhoto(image);
         updateCatalogInfo();
 
@@ -671,28 +719,121 @@
             'Zdroj: ' + week.position + '. týden – ' + (config.dayNames[day.weekday] || '')
             + (day.date_label ? ' · ' + day.date_label : '');
 
-        var select = document.getElementById('tpCopyDayTarget');
-        select.replaceChildren();
+        var targets = document.getElementById('tpCopyDayTargets');
+        var error = document.getElementById('tpCopyDayError');
+        targets.replaceChildren();
+        error.classList.add('d-none');
+        var targetCount = 0;
         state.tree.forEach(function (treeWeek) {
+            var weekGroup = el('fieldset', 'border rounded p-2 mb-2');
+            var weekLabel = treeWeek.position + '. týden';
+            if (treeWeek.period_label) weekLabel += ' · ' + treeWeek.period_label;
+            weekGroup.appendChild(el('legend', 'float-none w-auto px-1 small fw-bold mb-0', weekLabel));
+
             (treeWeek.days || []).forEach(function (treeDay) {
                 if (treeDay.id === day.id) return;
-                var option = new Option(
-                    treeWeek.position + '. týden – ' + (config.dayNames[treeDay.weekday] || '')
-                        + (treeDay.date_label ? ' · ' + treeDay.date_label : ''),
-                    treeDay.id
-                );
-                select.appendChild(option);
+                var checkboxId = 'tpCopyDayTarget-' + treeDay.id;
+                var checkboxWrap = el('div', 'form-check');
+                var checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.className = 'form-check-input';
+                checkbox.id = checkboxId;
+                checkbox.value = treeDay.id;
+                checkbox.addEventListener('change', function () {
+                    if (checkbox.checked) error.classList.add('d-none');
+                });
+                var label = el('label', 'form-check-label', (config.dayNames[treeDay.weekday] || 'Den ' + treeDay.weekday)
+                    + (treeDay.date_label ? ' · ' + treeDay.date_label : '')
+                    + (treeDay.in_period === false ? ' (mimo platnost)' : ''));
+                label.htmlFor = checkboxId;
+                checkboxWrap.appendChild(checkbox);
+                checkboxWrap.appendChild(label);
+                weekGroup.appendChild(checkboxWrap);
+                targetCount++;
             });
+            if (weekGroup.querySelector('input')) targets.appendChild(weekGroup);
         });
+        if (targetCount === 0) {
+            targets.appendChild(el('div', 'small text-muted', 'V plánu není žádný další den, do kterého by šlo kopírovat.'));
+        }
+        document.getElementById('tpCopyDaySubmit').disabled = targetCount === 0;
         copyDayModal.show();
     }
 
+    function updateCopyWeekMode() {
+        var replaceMode = document.getElementById('tpCopyWeekModeReplace').checked;
+        var targetWrap = document.getElementById('tpCopyWeekTargetWrap');
+        var targetSelect = document.getElementById('tpCopyWeekTarget');
+        targetWrap.classList.toggle('d-none', !replaceMode);
+        targetSelect.required = replaceMode;
+        document.getElementById('tpCopyWeekModeHelp').textContent = replaceMode
+            ? 'Rozpis a poznámka cílového týdne budou přepsány. Jeho termín zůstane zachován a týden se označí jako nepřipravený.'
+            : 'Kopie se přidá na konec a konec platnosti plánu se prodlouží o 7 dní.';
+    }
+
+    function openCopyWeekModal(week) {
+        document.getElementById('tpCopyWeekSourceId').value = week.id;
+        var sourceLabel = week.position + '. týden';
+        if (week.period_label) sourceLabel += ' · ' + week.period_label;
+        document.getElementById('tpCopyWeekSourceLabel').textContent = 'Zdroj: ' + sourceLabel;
+
+        var select = document.getElementById('tpCopyWeekTarget');
+        select.replaceChildren();
+        var targetCount = 0;
+        state.tree.forEach(function (treeWeek) {
+            if (Number(treeWeek.id) === Number(week.id)) return;
+            var label = treeWeek.position + '. týden';
+            if (treeWeek.period_label) label += ' · ' + treeWeek.period_label;
+            select.appendChild(new Option(label, treeWeek.id));
+            targetCount++;
+        });
+
+        var appendMode = document.getElementById('tpCopyWeekModeAppend');
+        var replaceMode = document.getElementById('tpCopyWeekModeReplace');
+        appendMode.checked = true;
+        replaceMode.checked = false;
+        replaceMode.disabled = targetCount === 0;
+        updateCopyWeekMode();
+        copyWeekModal.show();
+    }
+
+    [document.getElementById('tpCopyWeekModeAppend'), document.getElementById('tpCopyWeekModeReplace')]
+        .forEach(function (radio) {
+            radio.addEventListener('change', updateCopyWeekMode);
+        });
+
+    document.getElementById('tpCopyWeekForm').addEventListener('submit', function (event) {
+        event.preventDefault();
+        var mode = document.getElementById('tpCopyWeekModeReplace').checked ? 'replace' : 'append';
+        var payload = {
+            week_id: parseInt(document.getElementById('tpCopyWeekSourceId').value, 10),
+            mode: mode
+        };
+        if (mode === 'replace') {
+            payload.target_week_id = parseInt(document.getElementById('tpCopyWeekTarget').value, 10);
+        }
+        api('copy_week', payload).then(function () { copyWeekModal.hide(); }).catch(function () {});
+    });
+
     document.getElementById('tpCopyDayForm').addEventListener('submit', function (event) {
         event.preventDefault();
+        var selectedTargets = Array.prototype.map.call(
+            document.querySelectorAll('#tpCopyDayTargets input[type="checkbox"]:checked'),
+            function (checkbox) { return parseInt(checkbox.value, 10); }
+        );
+        if (!selectedTargets.length) {
+            document.getElementById('tpCopyDayError').classList.remove('d-none');
+            return;
+        }
         api('copy_day', {
             day_id: parseInt(document.getElementById('tpCopyDaySourceId').value, 10),
-            target_day_id: parseInt(document.getElementById('tpCopyDayTarget').value, 10)
-        }).then(function () { copyDayModal.hide(); }).catch(function () {});
+            target_day_ids: selectedTargets
+        }).then(function (result) {
+            copyDayModal.hide();
+            if (indicator && result.copied_days) {
+                indicator.textContent = 'Obsah dne byl zkopírován do ' + result.copied_days + ' dnů.';
+            }
+        }).catch(function () {});
     });
 
     // ------------------------------------------------------------
@@ -811,7 +952,6 @@
         return api('save_basics', {
             plan_id: config.planId,
             name: name,
-            status: document.getElementById('tpStatus').value,
             valid_from: document.getElementById('tpValidFrom').value,
             valid_to: document.getElementById('tpValidTo').value,
             goal_ids: goalIds,
@@ -898,6 +1038,29 @@
         textarea.addEventListener('input', debounce(function () {
             saveTextField(textarea.dataset.field, textarea.value);
         }, 1200));
+    });
+
+    document.querySelectorAll('.tp-completion-toggle').forEach(function (checkbox) {
+        checkbox.addEventListener('change', function () {
+            var sectionId = checkbox.dataset.sectionId;
+            var previousValue = !!(config.completionState && config.completionState[sectionId]);
+            var completed = checkbox.checked;
+            checkbox.disabled = true;
+
+            api('set_completion_section', {
+                plan_id: config.planId,
+                section_id: sectionId,
+                completed: completed
+            }).then(function (data) {
+                config.completionState = data.completion_state || config.completionState;
+                var progress = document.getElementById('tpCompletionProgress');
+                if (progress) progress.textContent = String(data.completion_percent || 0) + '% hotovo';
+            }).catch(function () {
+                checkbox.checked = previousValue;
+            }).finally(function () {
+                checkbox.disabled = false;
+            });
+        });
     });
 
     // ------------------------------------------------------------

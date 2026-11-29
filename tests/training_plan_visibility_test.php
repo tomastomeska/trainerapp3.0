@@ -9,6 +9,9 @@ $basePlan = [
     'sent_at' => '2026-11-20 12:00:00',
     'valid_from' => '2026-12-10',
     'valid_to' => '2027-01-10',
+    'week_count' => 2,
+    'completed_week_count' => 2,
+    'completion_json' => json_encode(array_fill_keys(array_keys(TRAINING_PLAN_COMPLETION_SECTIONS), true)),
 ];
 
 if (trainingPlanPeriodCategory('2026-12-10', '2027-01-10', '2026-12-09') !== 'future') {
@@ -37,11 +40,80 @@ if (trainingPlanAthleteCardStatus(1, 1) !== 'active') {
     throw new RuntimeException('A current active plan must take priority over a future plan.');
 }
 
+$emptyCompletion = trainingPlanCompletionState(null);
+if (count($emptyCompletion) !== count(TRAINING_PLAN_COMPLETION_SECTIONS) || trainingPlanCompletionProgress(null) !== 0) {
+    throw new RuntimeException('A new plan must start with all completion sections unchecked.');
+}
+$partialCompletion = json_encode(['basics' => true, 'intro' => true, 'supplements' => true]);
+if (trainingPlanCompletionProgress($partialCompletion) !== 38) {
+    throw new RuntimeException('Completion progress must reflect the share of manually completed sections.');
+}
+if (trainingPlanCompletionProgress(json_encode(['schedule' => true])) !== 0) {
+    throw new RuntimeException('Weekly completion must be counted per week instead of as one schedule section.');
+}
+$allCompletion = json_encode(array_fill_keys(array_keys(TRAINING_PLAN_COMPLETION_SECTIONS), true));
+if (trainingPlanCompletionProgress($allCompletion) !== 100) {
+    throw new RuntimeException('All completed sections must result in 100% progress.');
+}
+if (trainingPlanCompletionProgress($allCompletion, 2, 4) !== 83) {
+    throw new RuntimeException('Every week must contribute to the completion percentage.');
+}
+if (trainingPlanCompletionProgress($allCompletion, 4, 4) !== 100) {
+    throw new RuntimeException('All sections and all weeks must result in 100% progress.');
+}
+if (trainingPlanCompletionProgress('invalid json') !== 0) {
+    throw new RuntimeException('Invalid saved completion data must safely result in 0% progress.');
+}
+
+$planForDashboard = [
+    'status' => 'active',
+    'sent_at' => '2026-11-20 12:00:00',
+    'valid_from' => '2026-11-20',
+    'valid_to' => '2026-12-20',
+];
+if (trainingPlanDashboardGroup($planForDashboard, '2026-11-29') !== 'active_sent') {
+    throw new RuntimeException('Sent active plans in their validity period must appear in the active column.');
+}
+$planForDashboard['sent_at'] = null;
+if (trainingPlanDashboardGroup($planForDashboard, '2026-11-29') !== 'preparation') {
+    throw new RuntimeException('Unsent plans must appear in the preparation column.');
+}
+$planForDashboard['status'] = 'draft';
+$planForDashboard['valid_from'] = '2026-12-10';
+if (trainingPlanDashboardGroup($planForDashboard, '2026-11-29') !== 'preparation') {
+    throw new RuntimeException('Draft future plans must remain in preparation.');
+}
+$planForDashboard['status'] = 'active';
+if (trainingPlanDashboardGroup($planForDashboard, '2026-11-29') !== 'preparation') {
+    throw new RuntimeException('Unsent plans must remain in preparation regardless of their start date.');
+}
+$planForDashboard['sent_at'] = '2026-11-28 12:00:00';
+if (trainingPlanDashboardGroup($planForDashboard, '2026-11-29') !== 'future') {
+    throw new RuntimeException('Sent active plans with a future start date must appear in the future column.');
+}
+$planForDashboard['status'] = 'completed';
+if (trainingPlanDashboardGroup($planForDashboard, '2026-11-29') !== null) {
+    throw new RuntimeException('Completed plans must not appear in active plan columns.');
+}
+
 if (trainingPlanAthleteCanView($basePlan, '2026-12-02')) {
     throw new RuntimeException('A future plan must remain hidden before its seven-day release date.');
 }
 if (!trainingPlanAthleteCanView($basePlan, '2026-12-03')) {
     throw new RuntimeException('A future plan must become visible exactly seven days before it starts.');
+}
+$incompletePlan = $basePlan;
+$incompleteSections = array_fill_keys(array_keys(TRAINING_PLAN_COMPLETION_SECTIONS), false);
+$firstSection = array_key_first($incompleteSections);
+$incompleteSections[$firstSection] = true;
+$incompletePlan['completion_json'] = json_encode($incompleteSections);
+if (trainingPlanAthleteCanView($incompletePlan, '2026-12-03')) {
+    throw new RuntimeException('A sent plan must remain hidden until all completion sections are marked done.');
+}
+$incompleteWeekPlan = $basePlan;
+$incompleteWeekPlan['completed_week_count'] = 1;
+if (trainingPlanAthleteCanView($incompleteWeekPlan, '2026-12-03')) {
+    throw new RuntimeException('A sent plan must remain hidden until every week is marked done.');
 }
 if (!trainingPlanAthleteCanView($basePlan, '2026-12-10')) {
     throw new RuntimeException('A future plan must remain visible once its start date arrives.');

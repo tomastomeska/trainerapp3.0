@@ -12,7 +12,9 @@ trainingPlansEnsureSchema($pdo);
 
 $planId = intParam($_GET, 'id');
 $planStmt = $pdo->prepare(
-    "SELECT p.*, c.name AS coach_name, c.username AS coach_username, c.email AS coach_email
+    "SELECT p.*, c.name AS coach_name, c.username AS coach_username, c.email AS coach_email,
+            (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count,
+            (SELECT COALESCE(SUM(w.is_complete), 0) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS completed_week_count
      FROM training_plans p
      JOIN coaches c ON c.id = p.coach_id
      WHERE p.id = ? AND p.athlete_id = ? AND p.is_template = 0 AND p.sent_at IS NOT NULL AND p.status IN ('active', 'completed')

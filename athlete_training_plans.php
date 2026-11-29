@@ -13,18 +13,32 @@ trainingPlansEnsureSchema($pdo);
 $plansStmt = $pdo->prepare(
     "SELECT p.*,
             c.name AS coach_name, c.username AS coach_username,
-            (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count
+            (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count,
+            (SELECT COALESCE(SUM(w.is_complete), 0) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS completed_week_count
      FROM training_plans p
      JOIN coaches c ON c.id = p.coach_id
-     WHERE p.athlete_id = ? AND p.is_template = 0 AND p.sent_at IS NOT NULL AND p.status IN ('active', 'completed')
+     WHERE p.athlete_id = ? AND p.is_template = 0 AND p.status IN ('draft', 'active', 'completed')
      ORDER BY FIELD(p.status, 'active', 'completed'), p.valid_from DESC, p.updated_at DESC"
 );
 $plansStmt->execute([$athleteId]);
 $assignedPlans = $plansStmt->fetchAll();
 $plans = [];
+$preparingPlans = [];
 $lockedFuturePlans = [];
 $today = date('Y-m-d');
 foreach ($assignedPlans as $assignedPlan) {
+    $assignedPlan['completion_percent'] = trainingPlanCompletionProgress(
+        isset($assignedPlan['completion_json']) ? (string)$assignedPlan['completion_json'] : null,
+        (int)$assignedPlan['completed_week_count'],
+        (int)$assignedPlan['week_count']
+    );
+    $isPublished = !empty($assignedPlan['sent_at'])
+        && in_array((string)$assignedPlan['status'], ['active', 'completed'], true);
+    if (!$isPublished || $assignedPlan['completion_percent'] < 100) {
+        $preparingPlans[] = $assignedPlan;
+        continue;
+    }
+
     if (trainingPlanAthleteCanView($assignedPlan, $today)) {
         $assignedPlan['period_category'] = trainingPlanPeriodCategory(
             $assignedPlan['valid_from'] ?? null,
@@ -70,17 +84,41 @@ renderAthleteHeader('Tréninkové plány', false, true);
 <section class="card athlete-page-card mb-4">
     <div class="card-header d-flex align-items-center justify-content-between gap-2">
         <h2><i class="fas fa-clipboard-list me-2 text-warning"></i>Moje tréninkové plány</h2>
-        <?php if ($plans || $lockedFuturePlans): ?>
-            <span class="badge rounded-pill text-bg-warning"><?= count($plans) + count($lockedFuturePlans) ?></span>
+        <?php if ($plans || $preparingPlans || $lockedFuturePlans): ?>
+            <span class="badge rounded-pill text-bg-warning"><?= count($plans) + count($preparingPlans) + count($lockedFuturePlans) ?></span>
         <?php endif; ?>
     </div>
     <div class="card-body p-2 p-md-3">
-        <?php if (empty($plans) && empty($lockedFuturePlans)): ?>
+        <?php if (empty($plans) && empty($preparingPlans) && empty($lockedFuturePlans)): ?>
             <div class="alert alert-light border text-center py-4 mb-0">
                 <i class="fas fa-clipboard-list fa-2x text-muted mb-2 d-block"></i>
-                <p class="text-muted mb-0">Zatím pro vás trenér nepřipravil žádný tréninkový plán.</p>
+                <p class="text-muted mb-0">Trenér pro vás zatím nezačal připravovat žádný tréninkový plán.</p>
             </div>
         <?php else: ?>
+            <?php if ($preparingPlans): ?>
+                <div class="mb-3">
+                    <?php foreach ($preparingPlans as $preparingPlan): ?>
+                        <?php $completionPercent = (int)$preparingPlan['completion_percent']; ?>
+                        <div class="alert alert-info d-flex align-items-start gap-3 mb-2">
+                            <i class="fas fa-pen-to-square mt-1"></i>
+                            <div class="flex-grow-1">
+                                <div class="fw-bold">
+                                    <?= $completionPercent === 100
+                                        ? 'Váš tréninkový plán je dokončen a čeká na odeslání trenérem.'
+                                        : 'Trenér pro vás připravuje tréninkový plán.' ?>
+                                </div>
+                                <div class="small mb-2">
+                                    Hotovo <?= $completionPercent ?> %. Obsah bude dostupný po dokončení plánu a jeho odeslání trenérem.
+                                </div>
+                                <div class="progress" role="progressbar" aria-label="Dokončení přípravy plánu"
+                                     aria-valuenow="<?= $completionPercent ?>" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar bg-info" style="width: <?= $completionPercent ?>%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
             <?php if ($lockedFuturePlans): ?>
                 <div class="mb-3">
                     <?php foreach ($lockedFuturePlans as $lockedPlan): ?>

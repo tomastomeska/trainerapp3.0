@@ -24,6 +24,7 @@ if (!$plan) {
     flash('danger', 'Tréninkový plán nebyl nalezen.');
     redirect(BASE_URL . '/training_plans.php');
 }
+$completionState = trainingPlanCompletionState($plan['completion_json'] ?? null);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = trim((string)($_POST['action'] ?? ''));
@@ -90,6 +91,15 @@ $selectedGoals = trainingPlanGoalIds($pdo, $planId);
 $activityTypes = trainingPlanActivityTypes($pdo, true);
 trainingPlanGeneratePeriodWeeks($pdo, $planId);
 $tree          = trainingPlanFetchTree($pdo, $planId);
+$completedWeekCount = count(array_filter(
+    $tree,
+    static fn(array $week): bool => (int)$week['is_complete'] === 1
+));
+$completionPercent = trainingPlanCompletionProgress(
+    $plan['completion_json'] === null ? null : (string)$plan['completion_json'],
+    $completedWeekCount,
+    count($tree)
+);
 $supplements   = trainingPlanFetchSupplements($pdo, $planId);
 
 $athletesStmt = $pdo->prepare(
@@ -103,6 +113,16 @@ $coachStmt->execute([$coachId]);
 $coachRow = $coachStmt->fetch();
 $coachDisplayName = trim((string)($coachRow['name'] ?? '')) !== '' ? (string)$coachRow['name'] : (string)($coachRow['username'] ?? '');
 $defaultSignature = trim($coachDisplayName . "\n" . (string)($coachRow['email'] ?? ''));
+$planRecipientEmail = trim((string)($plan['athlete_email'] ?? ''));
+if ($planRecipientEmail === '' && (int)($plan['athlete_id'] ?? 0) > 0) {
+    $recipientEmailStmt = $pdo->prepare('SELECT email FROM athletes WHERE id = ? AND coach_id = ? LIMIT 1');
+    $recipientEmailStmt->execute([(int)$plan['athlete_id'], $coachId]);
+    $planRecipientEmail = trim((string)$recipientEmailStmt->fetchColumn());
+}
+$canEmailPlan = (int)$plan['is_template'] !== 1
+    && $completionPercent >= 100
+    && in_array((string)$plan['status'], ['draft', 'active', 'completed'], true)
+    && filter_var($planRecipientEmail, FILTER_VALIDATE_EMAIL) !== false;
 
 $exercisePickerEnabled = exerciseDatabaseAccessIsEnabled($pdo, $coachId);
 
@@ -136,14 +156,14 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
     min-width: 140px;
     text-align: center;
 }
-.tp-day-card { min-height: 100%; }
+.tp-day-card { min-height: 0; }
 .tp-day-card.tp-rest { background: #fdf6e3; }
 .tp-day-card.tp-rest .card-header { background: #f0e4c0 !important; color: #6b5b1e !important; }
 .tp-exercise-row { cursor: grab; }
 .tp-exercise-row.sortable-ghost { opacity: .4; }
 .tp-exercise-photo { width: 44px; height: 44px; object-fit: cover; }
 .tp-activity-card { border-left: 3px solid #ffc107; }
-.tp-week-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .75rem; }
+.tp-week-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .tp-param-badge { font-weight: 500; }
 .tp-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: stretch; gap: .5rem; }
 .tp-editor-actions > a,
@@ -153,13 +173,14 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 .tp-week-actions > button { min-height: 40px; white-space: nowrap; }
 .tp-week-actions > .tp-week-icon-action { width: 40px; flex: 0 0 40px; }
 .tp-modal-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.tp-copy-day-targets { max-height: 45vh; overflow-y: auto; }
 @media (max-width: 767.98px) {
     .tp-editor-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
     .tp-editor-actions > a,
     .tp-editor-actions > form { width: 100%; min-width: 0; }
     .tp-editor-actions .tp-editor-action { width: 100%; min-width: 0; padding-inline: .5rem; white-space: normal; }
     .tp-week-header { display: grid !important; grid-template-columns: minmax(0, 1fr); align-items: stretch !important; }
-    .tp-week-actions { display: grid; grid-template-columns: 40px 40px minmax(0, 1fr) 40px; }
+    .tp-week-actions { display: grid !important; grid-template-columns: 40px 40px minmax(0, 1fr) 40px; align-items: stretch; }
     .tp-week-actions > button { width: 100%; min-width: 0; }
     .tp-modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tp-modal-actions > button { min-width: 0; }
@@ -173,6 +194,7 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
         </a>
         <h2 class="mb-0">
             <i class="fas fa-clipboard-list me-2 text-warning"></i><span id="tpPlanTitle"><?= h($plan['name']) ?></span>
+            <span class="badge bg-info text-dark align-middle" id="tpCompletionProgress"><?= $completionPercent ?>% hotovo</span>
             <?php if ((int)$plan['is_template'] === 1): ?>
                 <span class="badge bg-info text-dark align-middle">Šablona</span>
             <?php endif; ?>
@@ -188,6 +210,18 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
         <a href="<?= BASE_URL ?>/training_plan_print.php?id=<?= $planId ?>&amp;format=pdf" class="btn btn-outline-danger tp-editor-action">
             <i class="fas fa-file-pdf me-1"></i>Stáhnout PDF
         </a>
+        <?php if ($canEmailPlan): ?>
+            <form method="post" action="<?= BASE_URL ?>/training_plan_print.php"
+                  onsubmit="return confirm('Odeslat sportovci PDF s tréninkovým plánem e-mailem?');">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="email_pdf">
+                <input type="hidden" name="plan_id" value="<?= $planId ?>">
+                <input type="hidden" name="return_to" value="editor">
+                <button type="submit" class="btn btn-outline-danger tp-editor-action">
+                    <i class="fas fa-envelope me-1"></i>Odeslat PDF e-mailem
+                </button>
+            </form>
+        <?php endif; ?>
         <?php if ((int)$plan['is_template'] !== 1): ?>
             <form method="post" class="d-inline tp-editor-action-form">
                 <?= csrfField() ?>
@@ -227,7 +261,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 <!-- ======================== Základní údaje ======================== -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-dark text-white fw-bold">
-        <i class="fas fa-circle-info me-2 text-warning"></i>Základní údaje plánu
+        <div class="d-flex justify-content-between align-items-center gap-2">
+            <span><i class="fas fa-circle-info me-2 text-warning"></i>Základní údaje plánu</span>
+            <label class="form-check form-check-inline text-white small mb-0">
+                <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="basics" <?= $completionState['basics'] ? 'checked' : '' ?>>
+                <span class="form-check-label">Hotovo</span>
+            </label>
+        </div>
     </div>
     <div class="card-body">
         <form id="tpBasicsForm" class="row g-3">
@@ -247,14 +287,23 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
                        value="<?= h((string)($plan['valid_to'] ?? '')) ?>">
             </div>
             <div class="col-12 col-lg-2">
-                <label class="form-label fw-bold" for="tpStatus">Stav plánu</label>
-                <select class="form-select" id="tpStatus" name="status">
-                    <?php foreach (TRAINING_PLAN_STATUSES as $statusKey => $statusLabel): ?>
-                        <option value="<?= h($statusKey) ?>" <?= (string)$plan['status'] === $statusKey ? 'selected' : '' ?>>
-                            <?= h($statusLabel) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+                <div class="form-label fw-bold">Stav plánu</div>
+                <div id="tpPlanReadiness"
+                     class="form-control bg-light"
+                     role="status"
+                     aria-live="polite"
+                     data-sent="<?= !empty($plan['sent_at']) ? '1' : '0' ?>"
+                     data-template="<?= (int)$plan['is_template'] === 1 ? '1' : '0' ?>">
+                    <?php if ((int)$plan['is_template'] === 1): ?>
+                        Šablona
+                    <?php elseif (!empty($plan['sent_at'])): ?>
+                        Odesláno
+                    <?php elseif ($completionPercent >= 100): ?>
+                        Připraveno k odeslání
+                    <?php else: ?>
+                        Rozpracovaný
+                    <?php endif; ?>
+                </div>
             </div>
 
             <div class="col-12">
@@ -321,8 +370,12 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 
 <!-- ======================== Úvodní text ======================== -->
 <div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-dark text-white fw-bold">
-        <i class="fas fa-align-left me-2 text-warning"></i>Úvodní text k plánu
+    <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center gap-2">
+        <span><i class="fas fa-align-left me-2 text-warning"></i>Úvodní text k plánu</span>
+        <label class="form-check form-check-inline text-white small mb-0">
+            <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="intro" <?= $completionState['intro'] ? 'checked' : '' ?>>
+            <span class="form-check-label">Hotovo</span>
+        </label>
     </div>
     <div class="card-body">
         <p class="text-muted small mb-2">Charakteristika plánu, doporučení, zaměření období, intenzita, upozornění a individuální pokyny pro sportovce.</p>
@@ -333,7 +386,9 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 <!-- ======================== Týdenní rozpis ======================== -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold"><i class="fas fa-calendar-week me-2 text-warning"></i>Týdenní tréninkový rozpis</span>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <span class="fw-bold"><i class="fas fa-calendar-week me-2 text-warning"></i>Týdenní tréninkový rozpis</span>
+        </div>
         <button type="button" class="btn btn-warning btn-sm fw-bold" id="tpAddWeek">
             <i class="fas fa-plus me-1"></i>Přidat týden
         </button>
@@ -341,9 +396,11 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
     <div class="card-body">
         <p class="text-muted small mb-3">
             Pokud plán obsahuje začátek i konec platnosti a zatím nemá týdny, systém je vytvoří podle kalendáře.
-            Týdny lze dál ručně přidávat, přesouvat a mazat. Při změně dat se automaticky nepřidávají ani nemažou;
+            Týdny lze ručně přidávat, kopírovat na konec nebo jimi nahradit vybraný týden, přesouvat a mazat.
+            Kopie na konec prodlouží platnost plánu přesně o 7 dní. Při změně dat se týdny automaticky nepřidávají ani nemažou;
             dny mimo novou platnost zůstávají označené.
             Opakovací tlačítko u dne přepíše stejný den v dalších týdnech jeho obsahem včetně cviků.
+            Každý připravený týden označte jako hotový; do celkového procenta se započítávají všechny týdny.
         </p>
         <div id="tpWeeks"></div>
         <div id="tpWeeksEmpty" class="text-center text-muted py-5 d-none">
@@ -359,7 +416,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 <!-- ======================== Suplementace ======================== -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold"><i class="fas fa-pills me-2 text-warning"></i>Doporučená suplementace</span>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <span class="fw-bold"><i class="fas fa-pills me-2 text-warning"></i>Doporučená suplementace</span>
+            <label class="form-check form-check-inline text-white small mb-0">
+                <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="supplements" <?= $completionState['supplements'] ? 'checked' : '' ?>>
+                <span class="form-check-label">Hotovo</span>
+            </label>
+        </div>
         <button type="button" class="btn btn-warning btn-sm fw-bold" id="tpAddSupplement">
             <i class="fas fa-plus me-1"></i>Přidat suplement
         </button>
@@ -391,7 +454,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 <div class="row g-4 mb-4">
     <div class="col-12 col-lg-6">
         <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-dark text-white fw-bold"><i class="fas fa-utensils me-2 text-warning"></i>Výživová doporučení</div>
+            <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center gap-2">
+                <span><i class="fas fa-utensils me-2 text-warning"></i>Výživová doporučení</span>
+                <label class="form-check form-check-inline text-white small mb-0">
+                    <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="nutrition" <?= $completionState['nutrition'] ? 'checked' : '' ?>>
+                    <span class="form-check-label">Hotovo</span>
+                </label>
+            </div>
             <div class="card-body">
                 <textarea class="form-control tp-rich-editor" data-field="nutrition_text" rows="5"><?= h((string)($plan['nutrition_text'] ?? '')) ?></textarea>
             </div>
@@ -399,7 +468,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
     </div>
     <div class="col-12 col-lg-6">
         <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-dark text-white fw-bold"><i class="fas fa-bed me-2 text-warning"></i>Regenerace a spánek</div>
+            <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center gap-2">
+                <span><i class="fas fa-bed me-2 text-warning"></i>Regenerace a spánek</span>
+                <label class="form-check form-check-inline text-white small mb-0">
+                    <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="regeneration" <?= $completionState['regeneration'] ? 'checked' : '' ?>>
+                    <span class="form-check-label">Hotovo</span>
+                </label>
+            </div>
             <div class="card-body">
                 <textarea class="form-control tp-rich-editor" data-field="regeneration_text" rows="5"><?= h((string)($plan['regeneration_text'] ?? '')) ?></textarea>
             </div>
@@ -407,7 +482,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
     </div>
     <div class="col-12 col-lg-6">
         <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-dark text-white fw-bold"><i class="fas fa-triangle-exclamation me-2 text-warning"></i>Obecná upozornění</div>
+            <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center gap-2">
+                <span><i class="fas fa-triangle-exclamation me-2 text-warning"></i>Obecná upozornění</span>
+                <label class="form-check form-check-inline text-white small mb-0">
+                    <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="warnings" <?= $completionState['warnings'] ? 'checked' : '' ?>>
+                    <span class="form-check-label">Hotovo</span>
+                </label>
+            </div>
             <div class="card-body">
                 <textarea class="form-control tp-rich-editor" data-field="warnings_text" rows="5"><?= h((string)($plan['warnings_text'] ?? '')) ?></textarea>
             </div>
@@ -415,7 +496,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
     </div>
     <div class="col-12 col-lg-6">
         <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-dark text-white fw-bold"><i class="fas fa-flag-checkered me-2 text-warning"></i>Závěrečné hodnocení a motivace</div>
+            <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center gap-2">
+                <span><i class="fas fa-flag-checkered me-2 text-warning"></i>Závěrečné hodnocení a motivace</span>
+                <label class="form-check form-check-inline text-white small mb-0">
+                    <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="final" <?= $completionState['final'] ? 'checked' : '' ?>>
+                    <span class="form-check-label">Hotovo</span>
+                </label>
+            </div>
             <div class="card-body">
                 <textarea class="form-control tp-rich-editor" data-field="final_text" rows="5"><?= h((string)($plan['final_text'] ?? '')) ?></textarea>
             </div>
@@ -423,7 +510,13 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
     </div>
     <div class="col-12">
         <div class="card border-0 shadow-sm">
-            <div class="card-header bg-dark text-white fw-bold"><i class="fas fa-signature me-2 text-warning"></i>Podpis trenéra</div>
+            <div class="card-header bg-dark text-white fw-bold d-flex justify-content-between align-items-center gap-2">
+                <span><i class="fas fa-signature me-2 text-warning"></i>Podpis trenéra</span>
+                <label class="form-check form-check-inline text-white small mb-0">
+                    <input class="form-check-input tp-completion-toggle" type="checkbox" data-section-id="signature" <?= $completionState['signature'] ? 'checked' : '' ?>>
+                    <span class="form-check-label">Hotovo</span>
+                </label>
+            </div>
             <div class="card-body">
                 <textarea class="form-control tp-plain-autosave" id="tpSignature" data-field="signature_text" rows="3"
                           placeholder="<?= h($defaultSignature) ?>"><?= h((string)($plan['signature_text'] ?? '')) ?></textarea>
@@ -610,12 +703,49 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
                 <div class="modal-body">
                     <input type="hidden" id="tpCopyDaySourceId">
                     <p class="small text-muted mb-2" id="tpCopyDaySourceLabel"></p>
-                    <label class="form-label fw-bold" for="tpCopyDayTarget">Zkopírovat obsah do dne</label>
-                    <select class="form-select" id="tpCopyDayTarget" required></select>
+                    <div class="fw-bold mb-2">Zkopírovat obsah do dnů</div>
+                    <div id="tpCopyDayTargets" class="tp-copy-day-targets border rounded p-2" role="group" aria-label="Cílové dny"></div>
+                    <div class="form-text mt-2">Vyberte jeden nebo více dnů. Zkopírovaný obsah se přidá k případným stávajícím aktivitám.</div>
+                    <div id="tpCopyDayError" class="small text-danger mt-2 d-none" role="alert">Vyberte alespoň jeden cílový den.</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Zrušit</button>
-                    <button type="submit" class="btn btn-warning fw-bold"><i class="fas fa-copy me-1"></i>Zkopírovat</button>
+                    <button type="submit" class="btn btn-warning fw-bold" id="tpCopyDaySubmit"><i class="fas fa-copy me-1"></i>Zkopírovat</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ======================== Modal: kopírovat týden ======================== -->
+<div class="modal fade" id="tpCopyWeekModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <form id="tpCopyWeekForm">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-copy me-2 text-warning"></i>Kopírovat týden</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Zavřít"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="tpCopyWeekSourceId">
+                    <p class="small text-muted mb-3" id="tpCopyWeekSourceLabel"></p>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" name="tpCopyWeekMode" id="tpCopyWeekModeAppend" value="append" checked>
+                        <label class="form-check-label fw-bold" for="tpCopyWeekModeAppend">Přidat týden na konec</label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" name="tpCopyWeekMode" id="tpCopyWeekModeReplace" value="replace">
+                        <label class="form-check-label fw-bold" for="tpCopyWeekModeReplace">Nahradit existující týden</label>
+                    </div>
+                    <div id="tpCopyWeekTargetWrap" class="mb-3 d-none">
+                        <label class="form-label fw-bold" for="tpCopyWeekTarget">Týden, který se nahradí</label>
+                        <select class="form-select" id="tpCopyWeekTarget"></select>
+                    </div>
+                    <p class="small text-muted mb-0" id="tpCopyWeekModeHelp"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Zrušit</button>
+                    <button type="submit" class="btn btn-warning fw-bold"><i class="fas fa-copy me-1"></i>Pokračovat</button>
                 </div>
             </form>
         </div>
@@ -682,7 +812,7 @@ renderHeader('Tréninkový plán – ' . $plan['name'], false, true);
 <div class="tp-save-indicator alert py-2 px-3 mb-0 shadow" id="tpSaveIndicator" role="status" aria-live="polite"></div>
 
 <?php if ($exercisePickerEnabled): ?>
-    <?php renderExerciseDatabasePicker(); ?>
+    <?php renderExerciseDatabasePicker(BASE_URL . '/exercise_database_catalog_data.php?include_app_exercises=1'); ?>
 <?php endif; ?>
 
 <script>
@@ -691,13 +821,15 @@ window.TP_EDITOR_CONFIG = {
     csrfToken: <?= json_encode(csrfToken(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
     apiUrl: <?= json_encode(BASE_URL . '/api/training_plan_builder.php', JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
     imageBaseUrl: <?= json_encode(BASE_URL . '/data/exercise-database/images/', JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+    uploadExerciseImageBaseUrl: <?= json_encode(BASE_URL . '/uploads/exercises/', JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
     tree: <?= json_encode($tree, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
     supplements: <?= json_encode($supplements, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+    completionState: <?= json_encode($completionState, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
     dayNames: <?= json_encode(TRAINING_PLAN_DAY_NAMES, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
 };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.3/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tinymce@7/tinymce.min.js" referrerpolicy="origin"></script>
-<script src="<?= h(BASE_URL . '/assets/js/training-plan-editor.js?v=3') ?>" defer></script>
+<script src="<?= h(BASE_URL . '/assets/js/training-plan-editor.js?v=9') ?>" defer></script>
 
 <?php renderFooter(); ?>

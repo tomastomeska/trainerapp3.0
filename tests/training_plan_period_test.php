@@ -19,7 +19,7 @@ if ($weeks !== $expected) {
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('CREATE TABLE training_plans (id INTEGER PRIMARY KEY, valid_from TEXT, valid_to TEXT, updated_at TEXT)');
-$pdo->exec('CREATE TABLE training_plan_weeks (id INTEGER PRIMARY KEY AUTOINCREMENT, plan_id INTEGER, position INTEGER, week_start TEXT, note TEXT)');
+$pdo->exec('CREATE TABLE training_plan_weeks (id INTEGER PRIMARY KEY AUTOINCREMENT, plan_id INTEGER, position INTEGER, week_start TEXT, is_complete INTEGER NOT NULL DEFAULT 0, note TEXT)');
 $pdo->exec('CREATE TABLE training_plan_days (id INTEGER PRIMARY KEY AUTOINCREMENT, week_id INTEGER, weekday INTEGER, is_rest INTEGER DEFAULT 0, rest_note TEXT)');
 $pdo->exec('CREATE TABLE training_plan_activity_types (id INTEGER PRIMARY KEY, name TEXT)');
 $pdo->exec('CREATE TABLE training_plan_activities (id INTEGER PRIMARY KEY, day_id INTEGER, position INTEGER, name TEXT, activity_type_id INTEGER, description TEXT, duration TEXT, intensity TEXT, note TEXT)');

@@ -12,21 +12,31 @@ function renderExerciseDatabasePicker(?string $sourceUrl = null): void
                 </div>
                 <div class="modal-body" id="exerciseDatabasePicker"
                      data-source-url="<?= h($sourceUrl) ?>"
-                     data-image-base-url="<?= h(BASE_URL . '/data/exercise-database/images/') ?>">
+                     data-image-base-url="<?= h(BASE_URL . '/data/exercise-database/images/') ?>"
+                     data-upload-image-base-url="<?= h(BASE_URL . '/uploads/exercises/') ?>">
                     <div class="row g-2 mb-3">
-                        <div class="col-12 col-lg-5">
+                        <div class="col-12 col-lg-4">
                             <label class="form-label" for="exercise-picker-search">Hledat název nebo sval</label>
                             <input id="exercise-picker-search" class="form-control" type="search" autocomplete="off">
                         </div>
-                        <div class="col-12 col-sm-4 col-lg-3">
+                        <div class="col-12 col-sm-6 col-lg-2">
+                            <label class="form-label" for="exercise-picker-source">Zdroj cviků</label>
+                            <select id="exercise-picker-source" class="form-select">
+                                <option value="">Všechny zdroje</option>
+                                <option value="coach">Moje cviky</option>
+                                <option value="global">Globální cviky</option>
+                                <option value="catalog">Katalog cviků</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-2">
                             <label class="form-label" for="exercise-picker-muscle">Svalová partie</label>
                             <select id="exercise-picker-muscle" class="form-select"><option value="">Všechny partie</option></select>
                         </div>
-                        <div class="col-12 col-sm-4 col-lg-2">
+                        <div class="col-12 col-sm-6 col-lg-2">
                             <label class="form-label" for="exercise-picker-equipment">Vybavení</label>
                             <select id="exercise-picker-equipment" class="form-select"><option value="">Veškeré</option></select>
                         </div>
-                        <div class="col-12 col-sm-4 col-lg-2">
+                        <div class="col-12 col-sm-6 col-lg-2">
                             <label class="form-label" for="exercise-picker-level">Obtížnost</label>
                             <select id="exercise-picker-level" class="form-select"><option value="">Všechny</option></select>
                         </div>
@@ -40,6 +50,6 @@ function renderExerciseDatabasePicker(?string $sourceUrl = null): void
             </div>
         </div>
     </div>
-    <script src="<?= h(BASE_URL . '/assets/js/exercise-database-picker.js?v=2') ?>" defer></script>
+    <script src="<?= h(BASE_URL . '/assets/js/exercise-database-picker.js?v=4') ?>" defer></script>
     <?php
 }

@@ -11,6 +11,17 @@ const TRAINING_PLAN_STATUSES = [
     'archived'  => 'Archivovaný',
 ];
 
+const TRAINING_PLAN_COMPLETION_SECTIONS = [
+    'basics'       => 'Základní údaje',
+    'intro'        => 'Úvodní text',
+    'supplements'  => 'Suplementace',
+    'nutrition'    => 'Výživa',
+    'regeneration' => 'Regenerace a spánek',
+    'warnings'     => 'Upozornění',
+    'final'        => 'Závěrečné hodnocení',
+    'signature'    => 'Podpis trenéra',
+];
+
 const TRAINING_PLAN_DAY_NAMES = [
     1 => 'Pondělí',
     2 => 'Úterý',
@@ -61,6 +72,55 @@ function trainingPlanAthleteCardStatus(int $currentPlanCount, int $futurePlanCou
     return 'none';
 }
 
+function trainingPlanCompletionState(?string $completionJson): array
+{
+    $decoded = json_decode((string)$completionJson, true);
+    $decoded = is_array($decoded) ? $decoded : [];
+    $state = [];
+    foreach (TRAINING_PLAN_COMPLETION_SECTIONS as $sectionId => $_label) {
+        $state[$sectionId] = ($decoded[$sectionId] ?? false) === true;
+    }
+
+    return $state;
+}
+
+function trainingPlanCompletionProgress(?string $completionJson, int $completedWeeks = 0, int $totalWeeks = 0): int
+{
+    $state = trainingPlanCompletionState($completionJson);
+    $totalWeeks = max(0, $totalWeeks);
+    $completedWeeks = max(0, min($completedWeeks, $totalWeeks));
+    $completed = count(array_filter($state)) + $completedWeeks;
+    $total = count(TRAINING_PLAN_COMPLETION_SECTIONS) + $totalWeeks;
+
+    return $total > 0 ? (int)round(($completed / $total) * 100) : 0;
+}
+
+function trainingPlanDashboardGroup(array $plan, ?string $today = null): ?string
+{
+    $status = (string)($plan['status'] ?? '');
+    if (!in_array($status, ['draft', 'active'], true)) {
+        return null;
+    }
+
+    if (empty($plan['sent_at'])) {
+        return 'preparation';
+    }
+
+    $period = trainingPlanPeriodCategory(
+        isset($plan['valid_from']) ? (string)$plan['valid_from'] : null,
+        isset($plan['valid_to']) ? (string)$plan['valid_to'] : null,
+        $today
+    );
+    if ($status === 'active' && $period === 'future') {
+        return 'future';
+    }
+    if ($status === 'active' && $period === 'current') {
+        return 'active_sent';
+    }
+
+    return null;
+}
+
 function trainingPlanAthleteUnlockDate(array $plan): ?string
 {
     $validFrom = (string)($plan['valid_from'] ?? '');
@@ -81,6 +141,11 @@ function trainingPlanAthleteCanView(array $plan, ?string $today = null): bool
         empty($plan['sent_at'])
         || !in_array((string)($plan['status'] ?? ''), ['active', 'completed'], true)
         || (int)($plan['is_template'] ?? 0) === 1
+        || trainingPlanCompletionProgress(
+            isset($plan['completion_json']) ? (string)$plan['completion_json'] : null,
+            (int)($plan['completed_week_count'] ?? 0),
+            (int)($plan['week_count'] ?? 0)
+        ) < 100
     ) {
         return false;
     }
@@ -172,6 +237,7 @@ function trainingPlansEnsureSchema(PDO $pdo): void
         'athlete_phone'       => 'ADD COLUMN `athlete_phone` VARCHAR(50) NULL',
         'athlete_weight_kg'   => 'ADD COLUMN `athlete_weight_kg` DECIMAL(5,1) NULL',
         'sent_at'             => 'ADD COLUMN `sent_at` DATETIME NULL AFTER `athlete_weight_kg`',
+        'completion_json'     => 'ADD COLUMN `completion_json` MEDIUMTEXT NULL',
         'nutrition_text'      => 'ADD COLUMN `nutrition_text` MEDIUMTEXT NULL',
         'regeneration_text'   => 'ADD COLUMN `regeneration_text` MEDIUMTEXT NULL',
         'warnings_text'       => 'ADD COLUMN `warnings_text` MEDIUMTEXT NULL',
@@ -199,6 +265,31 @@ function trainingPlansEnsureSchema(PDO $pdo): void
              WHERE athlete_id IS NOT NULL AND is_template = 0 AND status IN ('active', 'completed')"
         );
     }
+
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `training_plan_names` (
+            `id`         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `coach_id`   INT NOT NULL,
+            `name`       VARCHAR(190) NOT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY `uq_training_plan_names_coach_name` (`coach_id`, `name`),
+            KEY `idx_training_plan_names_coach` (`coach_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $completedSections = array_fill_keys(array_keys(TRAINING_PLAN_COMPLETION_SECTIONS), true);
+    $completedSections['schedule'] = true;
+    $completedSectionsJson = json_encode($completedSections);
+    $emptySectionsJson = json_encode(array_fill_keys(array_keys(TRAINING_PLAN_COMPLETION_SECTIONS), false));
+    $backfillCompletionStmt = $pdo->prepare(
+        "UPDATE training_plans
+         SET completion_json = CASE
+             WHEN sent_at IS NOT NULL AND status IN ('active', 'completed') THEN ?
+             ELSE ?
+         END
+         WHERE completion_json IS NULL"
+    );
+    $backfillCompletionStmt->execute([$completedSectionsJson, $emptySectionsJson]);
 
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS `training_plan_goals` (
@@ -238,6 +329,7 @@ function trainingPlansEnsureSchema(PDO $pdo): void
             `plan_id`  INT UNSIGNED NOT NULL,
             `position` INT NOT NULL DEFAULT 1,
             `week_start` DATE NULL,
+            `is_complete` TINYINT(1) NOT NULL DEFAULT 0,
             `note`     TEXT NULL,
             KEY `idx_tp_weeks_plan` (`plan_id`, `position`),
             CONSTRAINT `fk_tp_weeks_plan` FOREIGN KEY (`plan_id`)
@@ -246,6 +338,19 @@ function trainingPlansEnsureSchema(PDO $pdo): void
     );
     if (!trainingPlansColumnExists($pdo, 'training_plan_weeks', 'week_start')) {
         $pdo->exec('ALTER TABLE `training_plan_weeks` ADD COLUMN `week_start` DATE NULL AFTER `position`');
+    }
+    if (!trainingPlansColumnExists($pdo, 'training_plan_weeks', 'is_complete')) {
+        $pdo->exec('ALTER TABLE `training_plan_weeks` ADD COLUMN `is_complete` TINYINT(1) NOT NULL DEFAULT 0 AFTER `week_start`');
+        $legacyCompletionStmt = $pdo->query(
+            'SELECT id, completion_json FROM training_plans WHERE completion_json IS NOT NULL'
+        );
+        $completeWeeksStmt = $pdo->prepare('UPDATE training_plan_weeks SET is_complete = 1 WHERE plan_id = ?');
+        foreach ($legacyCompletionStmt->fetchAll(PDO::FETCH_ASSOC) as $legacyPlan) {
+            $legacyState = json_decode((string)$legacyPlan['completion_json'], true);
+            if (is_array($legacyState) && ($legacyState['schedule'] ?? false) === true) {
+                $completeWeeksStmt->execute([(int)$legacyPlan['id']]);
+            }
+        }
     }
 
     $weeksWithoutStartStmt = $pdo->query(
@@ -398,6 +503,19 @@ function trainingPlanFetchForCoach(PDO $pdo, int $coachId, int $planId): ?array
     return $plan ?: null;
 }
 
+function trainingPlanSavedNames(PDO $pdo, int $coachId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, name
+         FROM training_plan_names
+         WHERE coach_id = ?
+         ORDER BY name ASC, id ASC'
+    );
+    $stmt->execute([$coachId]);
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function trainingPlanGoals(PDO $pdo, bool $onlyActive = true): array
 {
     $sql = 'SELECT id, name, is_active, sort_order FROM training_plan_goals'
@@ -444,7 +562,7 @@ function trainingPlanGoalNames(PDO $pdo, int $planId): array
 function trainingPlanFetchTree(PDO $pdo, int $planId): array
 {
     $weeksStmt = $pdo->prepare(
-        'SELECT w.id, w.position, w.week_start, w.note, p.valid_from, p.valid_to
+        'SELECT w.id, w.position, w.week_start, w.is_complete, w.note, p.valid_from, p.valid_to
          FROM training_plan_weeks w
          JOIN training_plans p ON p.id = w.plan_id
          WHERE w.plan_id = ?
@@ -542,6 +660,7 @@ function trainingPlanFetchTree(PDO $pdo, int $planId): array
     foreach ($weeks as $week) {
         $week['id'] = (int)$week['id'];
         $week['position'] = (int)$week['position'];
+        $week['is_complete'] = (int)$week['is_complete'];
         $weekStart = (string)($week['week_start'] ?? '');
         if ($weekStart === '' && isset($periodWeeks[$week['position'] - 1])) {
             $weekStart = $periodWeeks[$week['position'] - 1]['week_start'];
@@ -849,15 +968,23 @@ function trainingPlanRepeatDayInFutureWeeks(PDO $pdo, int $sourceDayId): int
 /**
  * Hluboká kopie týdne do daného plánu (na konec). Vrací ID nového týdne.
  */
-function trainingPlanCopyWeek(PDO $pdo, int $sourceWeekId, int $targetPlanId, bool $preserveWeekStart = false): int
+function trainingPlanCopyWeek(
+    PDO $pdo,
+    int $sourceWeekId,
+    int $targetPlanId,
+    bool $preserveWeekStart = false,
+    ?string $targetWeekStart = null
+): int
 {
     $weekStmt = $pdo->prepare('SELECT note, week_start FROM training_plan_weeks WHERE id = ?');
     $weekStmt->execute([$sourceWeekId]);
     $sourceWeek = $weekStmt->fetch(PDO::FETCH_ASSOC) ?: [];
     $note = $sourceWeek['note'] ?? null;
-    $weekStart = $preserveWeekStart && !empty($sourceWeek['week_start'])
-        ? (string)$sourceWeek['week_start']
-        : null;
+    $weekStart = $targetWeekStart ?? (
+        $preserveWeekStart && !empty($sourceWeek['week_start'])
+            ? (string)$sourceWeek['week_start']
+            : null
+    );
 
     $newWeekId = trainingPlanCreateWeek($pdo, $targetPlanId, null, $weekStart);
     if ($note !== false && $note !== null && $note !== '') {
@@ -882,6 +1009,131 @@ function trainingPlanCopyWeek(PDO $pdo, int $sourceWeekId, int $targetPlanId, bo
     return $newWeekId;
 }
 
+function trainingPlanAppendCopiedWeek(PDO $pdo, int $sourceWeekId, int $targetPlanId): array
+{
+    $lockClause = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+    $planStmt = $pdo->prepare('SELECT valid_to FROM training_plans WHERE id = ? LIMIT 1' . $lockClause);
+    $planStmt->execute([$targetPlanId]);
+    $plan = $planStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$plan) {
+        throw new RuntimeException('Cílový plán nebyl nalezen.');
+    }
+
+    $sourceStmt = $pdo->prepare('SELECT plan_id FROM training_plan_weeks WHERE id = ? LIMIT 1');
+    $sourceStmt->execute([$sourceWeekId]);
+    if ((int)$sourceStmt->fetchColumn() !== $targetPlanId) {
+        throw new RuntimeException('Zdrojový týden nepatří do cílového plánu.');
+    }
+
+    $validTo = trim((string)($plan['valid_to'] ?? ''));
+    $targetWeekStart = null;
+    $extendedValidTo = null;
+    $extendedValidToDate = null;
+    if ($validTo !== '') {
+        $validToDate = DateTimeImmutable::createFromFormat('!Y-m-d', $validTo);
+        if (!$validToDate || $validToDate->format('Y-m-d') !== $validTo) {
+            throw new InvalidArgumentException('Konec platnosti plánu není platné datum.');
+        }
+        $targetWeekStart = $validToDate->modify('monday this week')->modify('+7 days')->format('Y-m-d');
+        $extendedValidToDate = $validToDate->modify('+7 days');
+        $extendedValidTo = $extendedValidToDate->format('Y-m-d');
+    }
+
+    $newWeekId = trainingPlanCopyWeek($pdo, $sourceWeekId, $targetPlanId, false, $targetWeekStart);
+    if ($extendedValidTo !== null) {
+        $weekIdStmt = $pdo->prepare(
+            'SELECT id FROM training_plan_weeks WHERE plan_id = ? AND week_start = ? ORDER BY position DESC LIMIT 1'
+        );
+        $dayIdStmt = $pdo->prepare(
+            'SELECT id FROM training_plan_days WHERE week_id = ? AND weekday = ? LIMIT 1'
+        );
+        $insertDayStmt = $pdo->prepare('INSERT INTO training_plan_days (week_id, weekday) VALUES (?, ?)');
+        for ($date = (new DateTimeImmutable($validTo))->modify('+1 day');
+            $date <= $extendedValidToDate;
+            $date = $date->modify('+1 day')) {
+            $weekIdStmt->execute([
+                $targetPlanId,
+                $date->modify('monday this week')->format('Y-m-d'),
+            ]);
+            $weekId = (int)$weekIdStmt->fetchColumn();
+            if ($weekId <= 0) {
+                continue;
+            }
+            $weekday = (int)$date->format('N');
+            $dayIdStmt->execute([$weekId, $weekday]);
+            if (!$dayIdStmt->fetchColumn()) {
+                $insertDayStmt->execute([$weekId, $weekday]);
+            }
+        }
+
+        $pdo->prepare(
+            'UPDATE training_plans SET valid_to = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        )->execute([$extendedValidTo, $targetPlanId]);
+    }
+
+    return ['week_id' => $newWeekId, 'valid_to' => $extendedValidTo ?? ($plan['valid_to'] ?? null)];
+}
+
+function trainingPlanReplaceWeek(PDO $pdo, int $sourceWeekId, int $targetWeekId): void
+{
+    if ($sourceWeekId === $targetWeekId) {
+        throw new InvalidArgumentException('Týden nelze nahradit sám sebou.');
+    }
+
+    $weekStmt = $pdo->prepare('SELECT id, plan_id, note FROM training_plan_weeks WHERE id IN (?, ?)');
+    $weekStmt->execute([$sourceWeekId, $targetWeekId]);
+    $weeksById = [];
+    foreach ($weekStmt->fetchAll(PDO::FETCH_ASSOC) as $week) {
+        $weeksById[(int)$week['id']] = $week;
+    }
+    if (!isset($weeksById[$sourceWeekId], $weeksById[$targetWeekId])
+        || (int)$weeksById[$sourceWeekId]['plan_id'] !== (int)$weeksById[$targetWeekId]['plan_id']) {
+        throw new RuntimeException('Zdrojový a cílový týden musí patřit do stejného plánu.');
+    }
+
+    $sourceDaysStmt = $pdo->prepare(
+        'SELECT id, weekday FROM training_plan_days WHERE week_id = ? ORDER BY weekday ASC'
+    );
+    $sourceDaysStmt->execute([$sourceWeekId]);
+    $sourceDays = $sourceDaysStmt->fetchAll(PDO::FETCH_ASSOC);
+    $sourceWeekdays = [];
+    foreach ($sourceDays as $day) {
+        $sourceWeekdays[(int)$day['weekday']] = (int)$day['id'];
+    }
+
+    $targetDaysStmt = $pdo->prepare(
+        'SELECT id, weekday FROM training_plan_days WHERE week_id = ? ORDER BY weekday ASC'
+    );
+    $targetDaysStmt->execute([$targetWeekId]);
+    $targetDayIds = [];
+    foreach ($targetDaysStmt->fetchAll(PDO::FETCH_ASSOC) as $day) {
+        $targetDayIds[(int)$day['weekday']] = (int)$day['id'];
+    }
+
+    $insertDayStmt = $pdo->prepare('INSERT INTO training_plan_days (week_id, weekday) VALUES (?, ?)');
+    $deleteDayStmt = $pdo->prepare('DELETE FROM training_plan_days WHERE id = ?');
+    foreach ($targetDayIds as $weekday => $targetDayId) {
+        if (!array_key_exists($weekday, $sourceWeekdays)) {
+            $deleteDayStmt->execute([$targetDayId]);
+            unset($targetDayIds[$weekday]);
+        }
+    }
+
+    $deleteActivitiesStmt = $pdo->prepare('DELETE FROM training_plan_activities WHERE day_id = ?');
+    foreach ($sourceWeekdays as $weekday => $sourceDayId) {
+        if (!isset($targetDayIds[$weekday])) {
+            $insertDayStmt->execute([$targetWeekId, $weekday]);
+            $targetDayIds[$weekday] = (int)$pdo->lastInsertId();
+        }
+        $targetDayId = $targetDayIds[$weekday];
+        $deleteActivitiesStmt->execute([$targetDayId]);
+        trainingPlanCopyDayContents($pdo, $sourceDayId, $targetDayId);
+    }
+
+    $pdo->prepare('UPDATE training_plan_weeks SET note = ?, is_complete = 0 WHERE id = ?')
+        ->execute([$weeksById[$sourceWeekId]['note'], $targetWeekId]);
+}
+
 /**
  * Hluboká kopie celého plánu (včetně cílů, týdnů a suplementace).
  * $overrides umožňuje přepsat sloupce hlavního záznamu (name, athlete_id, is_template, version, root_plan_id, status, ...).
@@ -899,6 +1151,9 @@ function trainingPlanDeepCopy(PDO $pdo, int $sourcePlanId, array $overrides = []
     unset($plan['id'], $plan['created_at'], $plan['updated_at']);
     if (array_key_exists('sent_at', $plan)) {
         $plan['sent_at'] = null;
+    }
+    if (array_key_exists('completion_json', $plan)) {
+        $plan['completion_json'] = '{}';
     }
     foreach ($overrides as $column => $value) {
         if (array_key_exists($column, $plan)) {

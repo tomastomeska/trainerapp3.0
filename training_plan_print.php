@@ -6,21 +6,55 @@
 // ============================================================
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/training_plan_access.php';
 require_once __DIR__ . '/includes/training_plan_schema.php';
+
+$isEmailSend = $_SERVER['REQUEST_METHOD'] === 'POST'
+    && (string)($_POST['action'] ?? '') === 'email_pdf';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isEmailSend) {
+    http_response_code(405);
+    exit('Nepodporovaná akce.');
+}
+if ($isEmailSend && (!isLoggedIn() || (int)getCurrentCoachId() <= 0)) {
+    http_response_code(403);
+    exit('Tuto akci může provést pouze trenér.');
+}
+if ($isEmailSend && !verifyCsrf($_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    exit('Neplatný bezpečnostní token.');
+}
+
+function trainingPlanPrintEmailRedirect(int $planId, string $returnTo): void
+{
+    $target = $returnTo === 'dashboard'
+        ? BASE_URL . '/training_plans.php?tab=athletes'
+        : BASE_URL . '/training_plan_edit.php?id=' . $planId;
+    redirect($target);
+}
 
 $pdo    = getDB();
 trainingPlansEnsureSchema($pdo);
-$isPdfExport = (string)($_GET['format'] ?? '') === 'pdf';
+if ($isEmailSend && !trainingPlanAccessIsEnabled($pdo, (int)getCurrentCoachId())) {
+    flash('warning', 'Tréninkové plány zatím nemáte zpřístupněné.');
+    redirect(BASE_URL . '/dashboard.php');
+}
+$isPdfExport = $isEmailSend || (string)($_GET['format'] ?? '') === 'pdf';
 
-$planId = intParam($_GET, 'id');
+$planId = $isEmailSend ? intParam($_POST, 'plan_id') : intParam($_GET, 'id');
+$emailReturnTo = in_array((string)($_POST['return_to'] ?? ''), ['dashboard', 'editor'], true)
+    ? (string)$_POST['return_to']
+    : 'editor';
 $plan   = null;
 
 if (isLoggedIn()) {
     $plan = trainingPlanFetchForCoach($pdo, (int)getCurrentCoachId(), $planId);
 } elseif (athleteIsLoggedIn()) {
     $stmt = $pdo->prepare(
-        "SELECT * FROM training_plans
-         WHERE id = ? AND athlete_id = ? AND is_template = 0 AND sent_at IS NOT NULL AND status IN ('active', 'completed')
+        "SELECT p.*,
+                (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count,
+                (SELECT COALESCE(SUM(w.is_complete), 0) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS completed_week_count
+         FROM training_plans p
+         WHERE p.id = ? AND p.athlete_id = ? AND p.is_template = 0 AND p.sent_at IS NOT NULL AND p.status IN ('active', 'completed')
          LIMIT 1"
     );
     $stmt->execute([$planId, (int)getCurrentAthleteId()]);
@@ -36,6 +70,45 @@ if (isLoggedIn()) {
 if (!$plan) {
     http_response_code(404);
     exit('Tréninkový plán nebyl nalezen nebo k němu nemáte přístup.');
+}
+
+$recipientEmail = '';
+if ($isEmailSend) {
+    if (
+        (int)$plan['is_template'] === 1
+        || !in_array((string)$plan['status'], ['draft', 'active', 'completed'], true)
+    ) {
+        flash('danger', 'E-mailem lze odeslat pouze běžný aktivní nebo připravovaný plán.');
+        trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+    }
+
+    $weekProgressStmt = $pdo->prepare(
+        'SELECT COUNT(*) AS week_count, COALESCE(SUM(is_complete), 0) AS completed_week_count
+         FROM training_plan_weeks
+         WHERE plan_id = ?'
+    );
+    $weekProgressStmt->execute([$planId]);
+    $weekProgress = $weekProgressStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $completionPercent = trainingPlanCompletionProgress(
+        $plan['completion_json'] === null ? null : (string)$plan['completion_json'],
+        (int)($weekProgress['completed_week_count'] ?? 0),
+        (int)($weekProgress['week_count'] ?? 0)
+    );
+    if ($completionPercent < 100) {
+        flash('warning', 'PDF lze e-mailem odeslat až po dokončení všech sekcí a týdnů na 100 %.');
+        trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+    }
+
+    $recipientEmail = trim((string)($plan['athlete_email'] ?? ''));
+    if ($recipientEmail === '' && (int)($plan['athlete_id'] ?? 0) > 0) {
+        $recipientStmt = $pdo->prepare('SELECT email FROM athletes WHERE id = ? AND coach_id = ? LIMIT 1');
+        $recipientStmt->execute([(int)$plan['athlete_id'], (int)getCurrentCoachId()]);
+        $recipientEmail = trim((string)$recipientStmt->fetchColumn());
+    }
+    if (!filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+        flash('danger', 'U plánu není uložen platný e-mail sportovce.');
+        trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+    }
 }
 
 $coachStmt = $pdo->prepare('SELECT name, username, email FROM coaches WHERE id = ? LIMIT 1');
@@ -62,10 +135,29 @@ if ($signature === '') {
 }
 
 $imageBaseUrl = BASE_URL . '/data/exercise-database/images/';
+$uploadedExerciseImageBaseUrl = BASE_URL . '/uploads/exercises/';
 
-function tpPrintPhotoUrl(?string $photoPath, string $imageBaseUrl): string
+function tpPrintPhotoUrl(?string $photoPath, string $imageBaseUrl, string $uploadedExerciseImageBaseUrl): string
 {
     $photoPath = (string)$photoPath;
+    if (preg_match('/^uploads-exercises:([A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp))$/i', $photoPath, $uploadedMatch)) {
+        $localPath = __DIR__ . '/uploads/exercises/' . $uploadedMatch[1];
+        if (!is_file($localPath)) {
+            return '';
+        }
+
+        if (!empty($GLOBALS['isPdfExport'])) {
+            $mime = mime_content_type($localPath);
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
+                return '';
+            }
+            $image = file_get_contents($localPath);
+            return $image !== false ? 'data:' . $mime . ';base64,' . base64_encode($image) : '';
+        }
+
+        return $uploadedExerciseImageBaseUrl . rawurlencode($uploadedMatch[1]);
+    }
+
     if (!preg_match('#^([A-Za-z0-9_-]+)/([0-9]+\.jpg)$#i', $photoPath, $m)) {
         return '';
     }
@@ -196,17 +288,17 @@ if ($isPdfExport) {
     }
 
     /* ---------- Titulní strana ---------- */
-    .cover { display: flex; flex-direction: column; min-height: 260mm; }
+    .cover { display: flex; flex-direction: column; }
     .cover-brand { display: flex; align-items: center; gap: 10px; }
     .cover-brand img { width: 44px; height: 44px; border-radius: 10px; }
     .cover-brand span { font-size: 13pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-    .cover-rule { height: 3px; background: var(--tp-accent); margin: 8mm 0 14mm; border: none; }
-    .cover h1 { font-size: 26pt; margin: 0 0 4mm; line-height: 1.2; color: var(--tp-dark); }
-    .cover .subtitle { font-size: 12pt; color: var(--tp-muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 12mm; }
-    .cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm 10mm; margin-bottom: 12mm; }
+    .cover-rule { height: 3px; background: var(--tp-accent); margin: 6mm 0 9mm; border: none; }
+    .cover h1 { font-size: 24pt; margin: 0 0 3mm; line-height: 1.2; color: var(--tp-dark); }
+    .cover .subtitle { font-size: 11pt; color: var(--tp-muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 7mm; }
+    .cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; margin-bottom: 7mm; }
     .cover-grid .item .label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .08em; color: var(--tp-muted); margin-bottom: 1mm; }
     .cover-grid .item .value { font-size: 12pt; font-weight: 600; }
-    .cover-goals { margin-bottom: 10mm; }
+    .cover-goals { margin-bottom: 6mm; }
     .cover-goals .goal {
         display: inline-block;
         border: 1.2pt solid var(--tp-accent);
@@ -218,69 +310,67 @@ if ($isPdfExport) {
     }
     .cover-intro { border-left: 3pt solid var(--tp-accent); padding-left: 5mm; }
     .cover-intro h3 { margin: 0 0 2mm; font-size: 11pt; text-transform: uppercase; letter-spacing: .06em; }
-    .cover-footer { margin-top: auto; padding-top: 8mm; border-top: .6pt solid var(--tp-line); color: var(--tp-muted); font-size: 9pt; display: flex; justify-content: space-between; }
+    .cover-footer { margin-top: 8mm; padding-top: 3mm; border-top: .6pt solid var(--tp-line); color: var(--tp-muted); font-size: 9pt; display: flex; justify-content: space-between; }
 
     /* ---------- Týdny ---------- */
-    .week { page-break-before: always; }
     .week-header {
         background: var(--tp-dark);
         color: #fff;
-        padding: 4mm 6mm;
-        border-radius: 2.5mm;
-        margin-bottom: 5mm;
+        padding: 2.5mm 4mm;
+        border-radius: 2mm;
+        margin-bottom: 2mm;
         display: flex;
         justify-content: space-between;
         align-items: baseline;
     }
-    .week-header h2 { margin: 0; font-size: 15pt; }
+    .week-header h2 { margin: 0; font-size: 12pt; }
     .week-header .plan-name { font-size: 9pt; color: #cfcfcf; }
-    .week-note { font-style: italic; color: var(--tp-muted); margin: -2mm 0 5mm; font-size: 10pt; }
+    .week-note { font-style: italic; color: var(--tp-muted); margin: 0 0 2mm; font-size: 9pt; }
 
-    .day { border: .6pt solid var(--tp-line); border-radius: 2.5mm; margin-bottom: 4mm; break-inside: avoid-page; overflow: hidden; }
-    .day-header { background: #f2f2f2; padding: 2.5mm 5mm; font-weight: 700; font-size: 11pt; display: flex; justify-content: space-between; align-items: center; }
-    .day-body { padding: 3mm 5mm; }
+    .day { border: .6pt solid var(--tp-line); border-radius: 2mm; margin-bottom: 2mm; overflow: hidden; }
+    .day-header { background: #f2f2f2; padding: 1.5mm 3mm; font-weight: 700; font-size: 9.5pt; display: flex; justify-content: space-between; align-items: center; }
+    .day-body { padding: 1.5mm 3mm; }
     .day.rest { background: #faf6ea; border-color: #e4d9b0; }
     .day.rest .day-header { background: #efe6c8; color: #6b5b1e; }
     .day .empty { color: #a0a0a0; font-size: 9.5pt; font-style: italic; }
     .rest-label { font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #6b5b1e; font-size: 10pt; }
     .rest-note { color: #6b5b1e; font-size: 10pt; margin-top: 1mm; }
 
-    .activity { margin-bottom: 4mm; }
+    .activity { margin-bottom: 2mm; }
     .activity:last-child { margin-bottom: 0; }
-    .activity-header { border-bottom: 1pt solid var(--tp-accent); padding-bottom: 1mm; margin-bottom: 2mm; }
-    .activity-header .name { font-weight: 700; font-size: 11pt; }
-    .activity-header .meta { color: var(--tp-muted); font-size: 9pt; }
-    .activity .description { font-size: 10pt; margin-bottom: 2mm; }
-    .activity .note { font-size: 9.5pt; font-style: italic; color: var(--tp-muted); margin-top: 1.5mm; }
+    .activity-header { border-bottom: 1pt solid var(--tp-accent); padding-bottom: .5mm; margin-bottom: 1mm; }
+    .activity-header .name { font-weight: 700; font-size: 9.5pt; }
+    .activity-header .meta { color: var(--tp-muted); font-size: 8pt; }
+    .activity .description { font-size: 9pt; margin-bottom: 1mm; }
+    .activity .note { font-size: 8.5pt; font-style: italic; color: var(--tp-muted); margin-top: 1mm; }
 
-    .exercise { display: flex; gap: 4mm; padding: 2mm 0; border-bottom: .4pt dotted var(--tp-line); break-inside: avoid; }
+    .exercise { display: flex; gap: 3mm; padding: 1mm 0; border-bottom: .4pt dotted var(--tp-line); break-inside: avoid; }
     .exercise:last-child { border-bottom: none; }
-    .exercise img { width: 22mm; height: 22mm; object-fit: cover; border-radius: 1.5mm; border: .5pt solid var(--tp-line); flex-shrink: 0; }
+    .exercise img { width: 16mm; height: 16mm; object-fit: cover; border-radius: 1mm; border: .5pt solid var(--tp-line); flex-shrink: 0; }
     .exercise .content { flex: 1; }
-    .exercise .name { font-weight: 600; font-size: 10.5pt; }
-    .exercise .desc { font-size: 9pt; color: #444; margin-top: .5mm; white-space: pre-line; }
-    .exercise .params { margin-top: 1.2mm; }
+    .exercise .name { font-weight: 600; font-size: 9pt; }
+    .exercise .desc { font-size: 8pt; color: #444; margin-top: .5mm; white-space: pre-line; }
+    .exercise .params { margin-top: .5mm; }
     .exercise .params span {
         display: inline-block;
         border: .5pt solid #bbb;
         border-radius: 1mm;
-        padding: .4mm 2mm;
-        margin: 0 1.5mm 1mm 0;
-        font-size: 8.5pt;
+        padding: .3mm 1.5mm;
+        margin: 0 1mm .5mm 0;
+        font-size: 7.5pt;
     }
     .exercise .params span b { font-weight: 700; }
-    .exercise .note { font-size: 9pt; font-style: italic; color: var(--tp-muted); margin-top: 1mm; }
+    .exercise .note { font-size: 8pt; font-style: italic; color: var(--tp-muted); margin-top: .5mm; }
 
     /* ---------- Závěrečné sekce ---------- */
-    .final { page-break-before: always; }
     .final h2 {
         font-size: 14pt;
         border-bottom: 1.5pt solid var(--tp-accent);
-        padding-bottom: 1.5mm;
-        margin: 8mm 0 4mm;
+        padding-bottom: 1mm;
+        margin: 4mm 0 2mm;
     }
     .final h2:first-child { margin-top: 0; }
-    .final .section { break-inside: avoid-page; }
+    .final .section { margin-bottom: 3mm; }
     table.supplements { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
     table.supplements th, table.supplements td { border: .5pt solid var(--tp-line); padding: 2mm 2.5mm; text-align: left; vertical-align: top; }
     table.supplements th { background: #f2f2f2; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; }
@@ -299,9 +389,18 @@ if ($isPdfExport) {
             min-height: 0;
             margin: 0;
             box-shadow: none;
-            padding: 0;
+            padding: 0 3mm 4mm;
         }
-        .week, .final { page-break-before: always; }
+        .sheet.cover-sheet {
+            padding: 10mm 15mm;
+            page-break-after: always;
+            break-after: page;
+        }
+        .cover { min-height: 0; }
+        .sheet.week, .sheet.final { page-break-before: auto; break-before: auto; }
+        .week-header { page-break-after: avoid; break-after: avoid-page; }
+        .day-header { page-break-after: avoid; break-after: avoid-page; }
+        .final .section { page-break-inside: auto; break-inside: auto; }
         a { color: inherit; text-decoration: none; }
     }
 </style>
@@ -321,7 +420,7 @@ if ($isPdfExport) {
 </div>
 
 <!-- ==================== TITULNÍ STRANA ==================== -->
-<div class="sheet">
+<div class="sheet cover-sheet">
     <div class="cover">
         <div class="cover-brand">
             <img src="<?= h($isPdfExport ? tpPrintLocalLogo() : BASE_URL . '/assets/pwa/icon-192.png') ?>" alt="TrainerApp">
@@ -454,7 +553,7 @@ if ($isPdfExport) {
 
                             <?php foreach ($activity['exercises'] as $exercise): ?>
                                 <div class="exercise">
-                                    <?php $exercisePhoto = tpPrintPhotoUrl($exercise['photo_path'] ?? null, $imageBaseUrl); ?>
+                                    <?php $exercisePhoto = tpPrintPhotoUrl($exercise['photo_path'] ?? null, $imageBaseUrl, $uploadedExerciseImageBaseUrl); ?>
                                     <?php if ($exercisePhoto !== ''): ?>
                                         <img src="<?= h($exercisePhoto) ?>" alt="">
                                     <?php endif; ?>
@@ -573,6 +672,10 @@ if ($isPdfExport) {
     $autoload = __DIR__ . '/vendor/autoload.php';
     if (!is_file($autoload)) {
         ob_end_clean();
+        if ($isEmailSend) {
+            flash('danger', 'Odeslání PDF není nakonfigurováno. Na serveru spusťte composer install.');
+            trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+        }
         http_response_code(503);
         header('Content-Type: text/plain; charset=UTF-8');
         exit('Export PDF není nakonfigurován. Na serveru spusťte composer install.');
@@ -607,9 +710,67 @@ if ($isPdfExport) {
         if ($safeName === '') {
             $safeName = 'treninkovy-plan';
         }
+
+        if ($isEmailSend) {
+            $phpmailerSrc = __DIR__ . '/vendor/phpmailer/phpmailer/src';
+            if (!is_file($phpmailerSrc . '/PHPMailer.php')) {
+                throw new RuntimeException('PHPMailer is not installed.');
+            }
+            require_once $phpmailerSrc . '/Exception.php';
+            require_once $phpmailerSrc . '/PHPMailer.php';
+            require_once $phpmailerSrc . '/SMTP.php';
+
+            $mail = new PHPMailer\PHPMailer\PHPMailer(true);
+            _configureMail($mail);
+            $mail->addAddress($recipientEmail, $athleteName);
+            if (filter_var((string)($coachRow['email'] ?? ''), FILTER_VALIDATE_EMAIL)) {
+                $mail->addReplyTo((string)$coachRow['email'], $coachDisplayName);
+            }
+            $mail->isHTML(true);
+            $mail->Subject = 'Tréninkový plán: ' . (string)$plan['name'];
+            $greeting = $athleteName !== '' ? 'Dobrý den ' . h($athleteName) . ',' : 'Dobrý den,';
+            $mail->Body = '<p>' . $greeting . '</p>'
+                . '<p>trenér ' . h($coachDisplayName) . ' Vám posílá tréninkový plán '
+                . '<strong>' . h((string)$plan['name']) . '</strong>. PDF najdete v příloze.</p>';
+            $mail->AltBody = 'Dobrý den, trenér ' . $coachDisplayName . ' Vám posílá tréninkový plán '
+                . (string)$plan['name'] . '. PDF najdete v příloze.';
+            $pdfBytes = $dompdf->output();
+            if ($pdfBytes === '') {
+                throw new RuntimeException('Dompdf returned an empty PDF.');
+            }
+            $mail->addStringAttachment(
+                $pdfBytes,
+                $safeName . '.pdf',
+                PHPMailer\PHPMailer\PHPMailer::ENCODING_BASE64,
+                'application/pdf'
+            );
+            if (!$mail->send()) {
+                throw new RuntimeException('PHPMailer did not confirm delivery.');
+            }
+            try {
+                $markSentStmt = $pdo->prepare(
+                    "UPDATE training_plans
+                     SET status = CASE WHEN status = 'draft' THEN 'active' ELSE status END,
+                         sent_at = COALESCE(sent_at, CURRENT_TIMESTAMP)
+                     WHERE id = ? AND coach_id = ? AND is_template = 0"
+                );
+                $markSentStmt->execute([$planId, (int)getCurrentCoachId()]);
+            } catch (Throwable $stateError) {
+                error_log('Training plan email was delivered but sent state could not be saved: ' . $stateError->getMessage());
+                flash('warning', 'PDF bylo odesláno e-mailem, ale stav odeslání se nepodařilo uložit.');
+                trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+            }
+            flash('success', 'PDF tréninkového plánu bylo odesláno sportovci e-mailem.');
+            trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+        }
+
         $dompdf->stream($safeName . '.pdf', ['Attachment' => true]);
     } catch (Throwable $e) {
-        error_log('Training plan PDF export failed: ' . $e->getMessage());
+        error_log('Training plan PDF generation/email failed: ' . $e->getMessage());
+        if ($isEmailSend) {
+            flash('danger', 'PDF tréninkového plánu se nepodařilo odeslat e-mailem.');
+            trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
+        }
         http_response_code(500);
         header('Content-Type: text/plain; charset=UTF-8');
         echo 'PDF se nepodařilo vygenerovat. Zkuste to prosím znovu.';

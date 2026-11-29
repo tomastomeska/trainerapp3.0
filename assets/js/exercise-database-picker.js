@@ -7,6 +7,7 @@
     var modalElement = document.getElementById('exerciseDatabasePickerModal');
     var modal = bootstrap.Modal.getOrCreateInstance(modalElement);
     var search = document.getElementById('exercise-picker-search');
+    var source = document.getElementById('exercise-picker-source');
     var muscle = document.getElementById('exercise-picker-muscle');
     var equipment = document.getElementById('exercise-picker-equipment');
     var level = document.getElementById('exercise-picker-level');
@@ -68,6 +69,14 @@
     }
 
     function imageUrl(exercise) {
+        if (
+            exercise.sourceType === 'app'
+            && typeof exercise.photo === 'string'
+            && /^[A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp)$/i.test(exercise.photo)
+        ) {
+            return root.dataset.uploadImageBaseUrl + encodeURIComponent(exercise.photo);
+        }
+
         var path = list(exercise.images)[0] || '';
         var parts = path.split('/');
         if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[0-9]+\.jpg$/i.test(parts[1])) {
@@ -79,6 +88,8 @@
     function filtered() {
         var query = normalize(search.value);
         return exercises.filter(function (exercise) {
+            var sourceCategory = exercise.sourceCategory || (exercise.sourceType === 'app' ? '' : 'catalog');
+            if (source.value && sourceCategory !== source.value) return false;
             if (muscle.value && !list(exercise.primaryMuscles).concat(list(exercise.secondaryMuscles)).includes(muscle.value)) return false;
             if (equipment.value && exercise.equipment !== equipment.value) return false;
             if (level.value && exercise.level !== level.value) return false;
@@ -124,10 +135,19 @@
         }
         var description = document.createElement('div');
         description.className = 'flex-grow-1';
-        description.appendChild(Object.assign(document.createElement('div'), {
+        var title = document.createElement('div');
+        title.className = 'd-flex flex-wrap align-items-center gap-2';
+        title.appendChild(Object.assign(document.createElement('div'), {
             className: 'fw-semibold',
             textContent: displayName(exercise)
         }));
+        if (exercise.sourceLabel) {
+            var sourceBadge = document.createElement('span');
+            sourceBadge.className = 'badge bg-light text-dark border';
+            sourceBadge.textContent = exercise.sourceLabel;
+            title.appendChild(sourceBadge);
+        }
+        description.appendChild(title);
         description.appendChild(Object.assign(document.createElement('div'), {
             className: 'small text-muted',
             textContent: list(exercise.primaryMuscles).map(function (item) {
@@ -209,7 +229,7 @@
         if (loaded) render();
     });
 
-    [search, muscle, equipment, level].forEach(function (control) {
+    [search, source, muscle, equipment, level].forEach(function (control) {
         control.addEventListener(control === search ? 'input' : 'change', function () {
             visibleCount = 24;
             render();

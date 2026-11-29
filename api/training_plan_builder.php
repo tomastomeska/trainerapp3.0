@@ -176,7 +176,31 @@ function tpTreeResponse(PDO $pdo, int $planId, array $extra = []): void
     tpRespond(array_merge([
         'success' => true,
         'tree'    => trainingPlanFetchTree($pdo, $planId),
+        'completion_percent' => tpPlanCompletionPercent($pdo, $planId),
     ], $extra));
+}
+
+function tpPlanCompletionPercent(PDO $pdo, int $planId): int
+{
+    $stmt = $pdo->prepare(
+        'SELECT p.completion_json,
+                (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count,
+                (SELECT COALESCE(SUM(w.is_complete), 0) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS completed_week_count
+         FROM training_plans p
+         WHERE p.id = ?
+         LIMIT 1'
+    );
+    $stmt->execute([$planId]);
+    $plan = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$plan) {
+        throw new RuntimeException('Plán pro výpočet dokončení nebyl nalezen.');
+    }
+
+    return trainingPlanCompletionProgress(
+        $plan['completion_json'] === null ? null : (string)$plan['completion_json'],
+        (int)$plan['completed_week_count'],
+        (int)$plan['week_count']
+    );
 }
 
 function tpActivityValuesFromInput(array $input, PDO $pdo): array
@@ -200,17 +224,48 @@ function tpActivityValuesFromInput(array $input, PDO $pdo): array
     ];
 }
 
-function tpExerciseValuesFromInput(array $input): array
+function tpExerciseValuesFromInput(array $input, PDO $pdo, int $coachId, ?int $existingExerciseId = null): array
 {
+    $catalogExerciseId = tpStr($input, 'catalog_exercise_id', 120);
     $photoPath = tpStr($input, 'photo_path', 255);
-    // Povolit pouze cesty z katalogu cviků (ochrana před podvrženou URL).
-    if ($photoPath !== null && !preg_match('#^[A-Za-z0-9_-]+/[0-9]+\.jpg$#i', $photoPath)) {
+    if ($catalogExerciseId !== null && strpos($catalogExerciseId, 'app-exercise-') === 0) {
+        if (!preg_match('/^app-exercise-(\d+)$/', $catalogExerciseId, $matches)) {
+            tpRespond(['success' => false, 'error' => 'Vybraný cvik z databáze není platný.'], 422);
+        }
+
+        $sourceStmt = $pdo->prepare(
+            'SELECT photo FROM exercises WHERE id = ? AND (coach_id = ? OR is_global = 1) LIMIT 1'
+        );
+        $sourceStmt->execute([(int)$matches[1], $coachId]);
+        $sourceExercise = $sourceStmt->fetch(PDO::FETCH_ASSOC);
+        if ($sourceExercise) {
+            $sourcePhoto = trim((string)($sourceExercise['photo'] ?? ''));
+            $photoPath = preg_match('/^[A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp)$/i', $sourcePhoto)
+                ? 'uploads-exercises:' . $sourcePhoto
+                : null;
+        } elseif ($existingExerciseId !== null) {
+            $existingStmt = $pdo->prepare(
+                'SELECT catalog_exercise_id, photo_path FROM training_plan_exercises WHERE id = ? LIMIT 1'
+            );
+            $existingStmt->execute([$existingExerciseId]);
+            $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$existing || (string)$existing['catalog_exercise_id'] !== $catalogExerciseId) {
+                tpRespond(['success' => false, 'error' => 'Vybraný cvik již není dostupný.'], 422);
+            }
+            $photoPath = (string)($existing['photo_path'] ?? '');
+            if (!preg_match('/^uploads-exercises:[A-Za-z0-9_-]+\.(?:jpe?g|png|gif|webp)$/i', $photoPath)) {
+                $photoPath = null;
+            }
+        } else {
+            tpRespond(['success' => false, 'error' => 'Vybraný cvik již není dostupný.'], 422);
+        }
+    } elseif ($photoPath !== null && !preg_match('#^[A-Za-z0-9_-]+/[0-9]+\.jpg$#i', $photoPath)) {
         $photoPath = null;
     }
 
     return [
         'name'                => tpStr($input, 'name', 190),
-        'catalog_exercise_id' => tpStr($input, 'catalog_exercise_id', 120),
+        'catalog_exercise_id' => $catalogExerciseId,
         'photo_path'          => $photoPath,
         'description'         => tpStr($input, 'description', 10000),
         'sets'                => tpStr($input, 'sets', 30),
@@ -251,6 +306,7 @@ try {
                 'success'     => true,
                 'tree'        => trainingPlanFetchTree($pdo, $planId),
                 'supplements' => trainingPlanFetchSupplements($pdo, $planId),
+                'completion_percent' => tpPlanCompletionPercent($pdo, $planId),
             ]);
         }
 
@@ -260,11 +316,6 @@ try {
             $name = tpStr($input, 'name', 190);
             if ($name === null) {
                 tpRespond(['success' => false, 'error' => 'Název plánu nesmí být prázdný.'], 422);
-            }
-
-            $status = (string)($input['status'] ?? 'draft');
-            if (!array_key_exists($status, TRAINING_PLAN_STATUSES)) {
-                $status = 'draft';
             }
 
             $validFrom = tpStr($input, 'valid_from', 10);
@@ -307,12 +358,11 @@ try {
             $pdo->beginTransaction();
             $pdo->prepare(
                 'UPDATE training_plans
-                 SET name = ?, status = ?, valid_from = ?, valid_to = ?,
+                 SET name = ?, valid_from = ?, valid_to = ?,
                      athlete_first_name = ?, athlete_last_name = ?, athlete_email = ?, athlete_phone = ?, athlete_weight_kg = ?
                  WHERE id = ?'
             )->execute([
                 $name,
-                $status,
                 $validFrom,
                 $validTo,
                 tpStr($input, 'athlete_first_name', 100),
@@ -342,7 +392,44 @@ try {
             if ($periodChanged || $generatedWeeks > 0) {
                 $response['tree'] = trainingPlanFetchTree($pdo, $planId);
             }
+            $response['completion_percent'] = tpPlanCompletionPercent($pdo, $planId);
             tpRespond($response);
+        }
+
+        case 'set_completion_section': {
+            $planId = tpPlanIdOrFail($pdo, $coachId, (int)($input['plan_id'] ?? 0));
+            $sectionId = (string)($input['section_id'] ?? '');
+            if (!array_key_exists($sectionId, TRAINING_PLAN_COMPLETION_SECTIONS)) {
+                tpRespond(['success' => false, 'error' => 'Neplatná sekce plánu.'], 422);
+            }
+            if (!array_key_exists('completed', $input) || !is_bool($input['completed'])) {
+                tpRespond(['success' => false, 'error' => 'Stav dokončení sekce není platný.'], 422);
+            }
+
+            $pdo->beginTransaction();
+            $completionStmt = $pdo->prepare('SELECT completion_json FROM training_plans WHERE id = ? AND coach_id = ? FOR UPDATE');
+            $completionStmt->execute([$planId, $coachId]);
+            $completionJson = $completionStmt->fetchColumn();
+            if ($completionJson === false) {
+                $pdo->rollBack();
+                tpRespond(['success' => false, 'error' => 'Plán nebyl nalezen.'], 404);
+            }
+            $completionState = trainingPlanCompletionState($completionJson === null ? null : (string)$completionJson);
+            $completionState[$sectionId] = $input['completed'];
+            $pdo->prepare(
+                'UPDATE training_plans SET completion_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND coach_id = ?'
+            )->execute([
+                json_encode($completionState, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                $planId,
+                $coachId,
+            ]);
+            $pdo->commit();
+
+            tpRespond([
+                'success' => true,
+                'completion_state' => $completionState,
+                'completion_percent' => tpPlanCompletionPercent($pdo, $planId),
+            ]);
         }
 
         case 'assign_athlete': {
@@ -441,6 +528,19 @@ try {
         }
 
         // ------------------------- týdny -------------------------
+        case 'set_week_completion': {
+            $weekId = (int)($input['week_id'] ?? 0);
+            $planId = tpPlanIdFromWeek($pdo, $coachId, $weekId);
+            if (!array_key_exists('completed', $input) || !is_bool($input['completed'])) {
+                tpRespond(['success' => false, 'error' => 'Stav dokončení týdne není platný.'], 422);
+            }
+
+            $pdo->prepare(
+                'UPDATE training_plan_weeks SET is_complete = ? WHERE id = ? AND plan_id = ?'
+            )->execute([$input['completed'] ? 1 : 0, $weekId, $planId]);
+            tpTreeResponse($pdo, $planId);
+        }
+
         case 'add_week': {
             $planId = tpPlanIdOrFail($pdo, $coachId, (int)($input['plan_id'] ?? 0));
             $pdo->beginTransaction();
@@ -452,8 +552,29 @@ try {
         case 'copy_week': {
             $weekId = (int)($input['week_id'] ?? 0);
             $planId = tpPlanIdFromWeek($pdo, $coachId, $weekId);
+            $mode = (string)($input['mode'] ?? '');
+            if (!in_array($mode, ['append', 'replace'], true)) {
+                tpRespond(['success' => false, 'error' => 'Zvolte, jak se má týden zkopírovat.'], 422);
+            }
+
+            $targetWeekId = 0;
+            if ($mode === 'replace') {
+                $targetWeekId = (int)($input['target_week_id'] ?? 0);
+                if ($targetWeekId <= 0 || $targetWeekId === $weekId) {
+                    tpRespond(['success' => false, 'error' => 'Vyberte jiný týden, který chcete nahradit.'], 422);
+                }
+                if (tpPlanIdFromWeek($pdo, $coachId, $targetWeekId) !== $planId) {
+                    tpRespond(['success' => false, 'error' => 'Cílový týden musí být ve stejném plánu.'], 422);
+                }
+            }
+
             $pdo->beginTransaction();
-            trainingPlanCopyWeek($pdo, $weekId, $planId);
+            if ($mode === 'append') {
+                $copyResult = trainingPlanAppendCopiedWeek($pdo, $weekId, $planId);
+                $pdo->commit();
+                tpTreeResponse($pdo, $planId, ['valid_to' => $copyResult['valid_to']]);
+            }
+            trainingPlanReplaceWeek($pdo, $weekId, $targetWeekId);
             $pdo->commit();
             tpTreeResponse($pdo, $planId);
         }
@@ -534,20 +655,42 @@ try {
         }
 
         case 'copy_day': {
-            $dayId       = (int)($input['day_id'] ?? 0);
-            $targetDayId = (int)($input['target_day_id'] ?? 0);
-            $planId       = tpPlanIdFromDay($pdo, $coachId, $dayId);
-            $targetPlanId = tpPlanIdFromDay($pdo, $coachId, $targetDayId);
-            if ($planId !== $targetPlanId) {
-                tpRespond(['success' => false, 'error' => 'Dny musí patřit do stejného plánu.'], 422);
+            $dayId  = (int)($input['day_id'] ?? 0);
+            $planId = tpPlanIdFromDay($pdo, $coachId, $dayId);
+            $targetValues = array_key_exists('target_day_ids', $input)
+                ? $input['target_day_ids']
+                : [$input['target_day_id'] ?? 0];
+            if (!is_array($targetValues)) {
+                tpRespond(['success' => false, 'error' => 'Seznam cílových dnů není platný.'], 422);
             }
-            if ($dayId === $targetDayId) {
-                tpRespond(['success' => false, 'error' => 'Zdrojový a cílový den je stejný.'], 422);
+
+            $targetDayIds = [];
+            foreach ($targetValues as $targetValue) {
+                if (!is_int($targetValue) && !(is_string($targetValue) && ctype_digit($targetValue))) {
+                    tpRespond(['success' => false, 'error' => 'Cílový den není platný.'], 422);
+                }
+                $targetDayId = (int)$targetValue;
+                if ($targetDayId <= 0 || $targetDayId === $dayId) {
+                    tpRespond(['success' => false, 'error' => 'Vyberte platné cílové dny odlišné od zdroje.'], 422);
+                }
+                $targetDayIds[$targetDayId] = $targetDayId;
             }
+            if (!$targetDayIds) {
+                tpRespond(['success' => false, 'error' => 'Vyberte alespoň jeden cílový den.'], 422);
+            }
+
+            foreach ($targetDayIds as $targetDayId) {
+                if (tpPlanIdFromDay($pdo, $coachId, $targetDayId) !== $planId) {
+                    tpRespond(['success' => false, 'error' => 'Všechny dny musí patřit do stejného plánu.'], 422);
+                }
+            }
+
             $pdo->beginTransaction();
-            trainingPlanCopyDayContents($pdo, $dayId, $targetDayId);
+            foreach ($targetDayIds as $targetDayId) {
+                trainingPlanCopyDayContents($pdo, $dayId, $targetDayId);
+            }
             $pdo->commit();
-            tpTreeResponse($pdo, $planId);
+            tpTreeResponse($pdo, $planId, ['copied_days' => count($targetDayIds)]);
         }
 
         case 'repeat_day': {
@@ -653,7 +796,7 @@ try {
         case 'add_exercise': {
             $activityId = (int)($input['activity_id'] ?? 0);
             $planId     = tpPlanIdFromActivity($pdo, $coachId, $activityId);
-            $values     = tpExerciseValuesFromInput($input);
+            $values     = tpExerciseValuesFromInput($input, $pdo, $coachId);
             if ($values['name'] === null) {
                 tpRespond(['success' => false, 'error' => 'Zadejte název cviku.'], 422);
             }
@@ -687,7 +830,7 @@ try {
         case 'update_exercise': {
             $exerciseId = (int)($input['exercise_id'] ?? 0);
             $planId     = tpPlanIdFromExercise($pdo, $coachId, $exerciseId);
-            $values     = tpExerciseValuesFromInput($input);
+            $values     = tpExerciseValuesFromInput($input, $pdo, $coachId, $exerciseId);
             if ($values['name'] === null) {
                 tpRespond(['success' => false, 'error' => 'Zadejte název cviku.'], 422);
             }

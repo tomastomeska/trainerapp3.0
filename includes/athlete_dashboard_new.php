@@ -31,7 +31,7 @@
  * @var string $supportQrNote
  * @var array{settings: array, latest: array, height: array}|null $calculatorProfile
  * @var int $diaryActiveReminderCount
- * @var array{available_plans: array, ready_count: int, locked_date: string|null, locked_days: int|null} $athletePlanNotice
+ * @var array{available_plans: array, preparing_plans: array, ready_count: int, locked_date: string|null, locked_days: int|null} $athletePlanNotice
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
 require_once __DIR__ . '/info_channel_notification.php';
@@ -445,13 +445,38 @@ renderAthleteHeader('Profil sportovce', false, true, true);
 
 <?php require __DIR__ . '/athlete_quick_menu.php'; ?>
 
-<?php if ($athletePlanNotice['available_plans'] || $athletePlanNotice['locked_date'] !== null): ?>
+<?php if ($athletePlanNotice['available_plans'] || $athletePlanNotice['preparing_plans'] || $athletePlanNotice['locked_date'] !== null): ?>
     <section class="card border-warning shadow-sm mb-4">
         <div class="card-header bg-warning-subtle fw-bold">
             <i class="fas fa-clipboard-list me-2 text-warning"></i>Tréninkový plán
         </div>
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
+                <?php if ($athletePlanNotice['preparing_plans']): ?>
+                    <div class="fw-semibold">
+                        <?= count($athletePlanNotice['preparing_plans']) === 1
+                            ? 'Trenér pro vás připravuje tréninkový plán.'
+                            : 'Trenér pro vás připravuje tréninkové plány.' ?>
+                    </div>
+                    <div class="d-flex flex-column gap-2 mt-2">
+                        <?php foreach ($athletePlanNotice['preparing_plans'] as $preparingPlan): ?>
+                            <?php $completionPercent = (int)$preparingPlan['completion_percent']; ?>
+                            <div>
+                                <div class="d-flex justify-content-between gap-3 small mb-1">
+                                    <span>Příprava plánu</span>
+                                    <strong><?= $completionPercent ?> %</strong>
+                                </div>
+                                <div class="progress" role="progressbar" aria-label="Dokončení přípravy plánu"
+                                     aria-valuenow="<?= $completionPercent ?>" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar bg-info" style="width: <?= $completionPercent ?>%"></div>
+                                </div>
+                                <div class="small text-muted mt-1">
+                                    Zpřístupní se po dokončení a odeslání trenérem.
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
                 <?php if ($athletePlanNotice['available_plans']): ?>
                     <?php if ($athletePlanNotice['ready_count'] > 0): ?>
                         <div class="fw-semibold">
@@ -486,7 +511,7 @@ renderAthleteHeader('Profil sportovce', false, true, true);
                     </div>
                 <?php endif; ?>
             </div>
-            <?php if ($athletePlanNotice['available_plans']): ?>
+            <?php if ($athletePlanNotice['available_plans'] || $athletePlanNotice['preparing_plans']): ?>
                 <a href="<?= BASE_URL ?>/athlete_training_plans.php" class="btn btn-warning btn-sm fw-bold">
                     <i class="fas fa-eye me-1"></i>Zobrazit plány
                 </a>

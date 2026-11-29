@@ -157,17 +157,36 @@ requireAthleteLogin();
 $athleteId = (int)getCurrentAthleteId();
 $pdo = getDB();
 trainingPlansEnsureSchema($pdo);
-$athletePlanNotice = ['available_plans' => [], 'ready_count' => 0, 'locked_days' => null, 'locked_date' => null];
+$athletePlanNotice = [
+    'available_plans' => [],
+    'preparing_plans' => [],
+    'ready_count' => 0,
+    'locked_days' => null,
+    'locked_date' => null,
+];
 $futurePlansStmt = $pdo->prepare(
-    "SELECT id, name, status, is_template, sent_at, valid_from, valid_to
-     FROM training_plans
-     WHERE athlete_id = ? AND is_template = 0 AND sent_at IS NOT NULL
-       AND status IN ('active', 'completed')
-     ORDER BY valid_from ASC, valid_to ASC, updated_at DESC"
+    "SELECT p.id, p.name, p.status, p.is_template, p.sent_at, p.valid_from, p.valid_to, p.completion_json,
+            (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count,
+            (SELECT COALESCE(SUM(w.is_complete), 0) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS completed_week_count
+     FROM training_plans p
+     WHERE p.athlete_id = ? AND p.is_template = 0 AND p.status IN ('draft', 'active', 'completed')
+     ORDER BY p.valid_from ASC, p.valid_to ASC, p.updated_at DESC"
 );
 $futurePlansStmt->execute([$athleteId]);
 $todayForPlans = date('Y-m-d');
 foreach ($futurePlansStmt->fetchAll(PDO::FETCH_ASSOC) as $futurePlan) {
+    $futurePlan['completion_percent'] = trainingPlanCompletionProgress(
+        isset($futurePlan['completion_json']) ? (string)$futurePlan['completion_json'] : null,
+        (int)$futurePlan['completed_week_count'],
+        (int)$futurePlan['week_count']
+    );
+    $isPublished = !empty($futurePlan['sent_at'])
+        && in_array((string)$futurePlan['status'], ['active', 'completed'], true);
+    if (!$isPublished || $futurePlan['completion_percent'] < 100) {
+        $athletePlanNotice['preparing_plans'][] = $futurePlan;
+        continue;
+    }
+
     if (trainingPlanAthleteCanView($futurePlan, $todayForPlans)) {
         $category = trainingPlanPeriodCategory(
             $futurePlan['valid_from'] ?? null,
