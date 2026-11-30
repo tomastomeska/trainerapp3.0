@@ -255,7 +255,7 @@ try {
     if ($action === 'set_preference') {
         $category = is_string($input['category'] ?? null) ? $input['category'] : '';
         $enabled = $input['enabled'] ?? null;
-        $categories = ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders'];
+        $categories = ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders', 'training_plans'];
         if (!in_array($category, $categories, true) || !in_array($enabled, [0, 1, false, true], true)) {
             pushSubscriptionRespond(400, ['success' => false, 'error' => 'invalid_preference']);
         }
@@ -282,7 +282,7 @@ try {
             'SELECT category, enabled FROM push_notification_settings WHERE ' . $ownerSql
         );
         $settingsStmt->execute([$ownerId]);
-        $preferences = array_fill_keys(['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders'], true);
+        $preferences = array_fill_keys(['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders', 'training_plans'], true);
         foreach ($settingsStmt->fetchAll() as $setting) {
             $preferences[(string)$setting['category']] = (bool)$setting['enabled'];
         }

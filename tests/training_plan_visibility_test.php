@@ -61,6 +61,16 @@ if (trainingPlanCompletionProgress($allCompletion, 2, 4) !== 83) {
 if (trainingPlanCompletionProgress($allCompletion, 4, 4) !== 100) {
     throw new RuntimeException('All sections and all weeks must result in 100% progress.');
 }
+if (trainingPlanCompletionProgress($allCompletion, 999, 1000) !== 99) {
+    throw new RuntimeException('Incomplete plans must never round up to 100%.');
+}
+if (trainingPlanListStatus(['status' => 'draft', 'sent_at' => null], 100) !== 'ready'
+    || trainingPlanListStatus(['status' => 'draft', 'sent_at' => null], 99) !== 'draft'
+    || trainingPlanListStatus(['status' => 'active', 'sent_at' => '2026-11-29'], 100) !== 'active'
+    || trainingPlanListStatus(['status' => 'archived', 'sent_at' => null], 100) !== 'archived'
+) {
+    throw new RuntimeException('Plan list status must distinguish ready, incomplete, sent and archived plans.');
+}
 if (trainingPlanCompletionProgress('invalid json') !== 0) {
     throw new RuntimeException('Invalid saved completion data must safely result in 0% progress.');
 }

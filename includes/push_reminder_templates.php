@@ -21,6 +21,8 @@ function pushReminderTemplateDefaults(): array
         'video_coach_athlete_body' => '{{coach_name}} sdílel video: {{video_title}}',
         'video_admin_athlete_body' => 'Nové video od administrátora: {{video_title}}',
         'video_admin_coach_body' => 'Nové video od administrátora: {{video_title}}',
+        'training_plan_title' => 'Nový plán: {{plan_name}}',
+        'training_plan_body' => 'Trenér {{coach_name}} vám odeslal tréninkový plán. Otevřete Tréninkové plány v TrainerApp.',
     ];
 }
 
@@ -45,6 +47,8 @@ function pushReminderTemplateAllowedVariables(): array
         'video_coach_athlete_body' => ['coach_name', 'video_title'],
         'video_admin_athlete_body' => ['video_title'],
         'video_admin_coach_body' => ['video_title'],
+        'training_plan_title' => ['plan_name'],
+        'training_plan_body' => ['coach_name'],
     ];
 }
 

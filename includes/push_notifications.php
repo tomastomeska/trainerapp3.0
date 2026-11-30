@@ -3,6 +3,7 @@
 require_once __DIR__ . '/push_endpoint.php';
 require_once __DIR__ . '/push_unread.php';
 require_once __DIR__ . '/push_content_notifications.php';
+require_once __DIR__ . '/push_training_plan_notifications.php';
 
 function pushNotificationInputIsValid(
     string $role,
@@ -15,7 +16,7 @@ function pushNotificationInputIsValid(
     string $eventKey
 ): bool {
     if (!in_array($role, ['coach', 'athlete'], true) || $ownerId < 1
-        || !in_array($category, ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders'], true)
+        || !in_array($category, ['messages', 'calendar', 'online_training', 'athlete', 'payments', 'surveys', 'info_channel', 'gallery', 'calendar_reminders', 'diary_reminders', 'training_plans'], true)
         || preg_match('/^[a-z0-9_]{1,64}$/D', $type) !== 1
         || $eventKey === '' || strlen($eventKey) > 200 || preg_match('//u', $eventKey) !== 1
     ) {
@@ -508,6 +509,10 @@ function pushProcessQueue(PDO $pdo, int $maxJobs = 40, int $maxSeconds = 20): in
                 if (!pushContentDeliveryAllowed($pdo, $delivery)) {
                     $result = 'skipped';
                     $error = 'content_unavailable';
+                } elseif ($delivery['notification_type'] === 'training_plan_sent'
+                    && !pushTrainingPlanDeliveryAllowed($pdo, $delivery)) {
+                    $result = 'skipped';
+                    $error = 'training_plan_unavailable';
                 } elseif ($delivery['notification_type'] === 'calendar_reminder'
                     && !pushCalendarReminderDeliveryAllowed($pdo, $delivery)) {
                     $result = 'skipped';

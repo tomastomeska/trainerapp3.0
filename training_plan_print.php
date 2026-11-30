@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/training_plan_access.php';
 require_once __DIR__ . '/includes/training_plan_schema.php';
+require_once __DIR__ . '/includes/push_notifications.php';
 
 $isEmailSend = $_SERVER['REQUEST_METHOD'] === 'POST'
     && (string)($_POST['action'] ?? '') === 'email_pdf';
@@ -26,9 +27,17 @@ if ($isEmailSend && !verifyCsrf($_POST['csrf_token'] ?? '')) {
 
 function trainingPlanPrintEmailRedirect(int $planId, string $returnTo): void
 {
-    $target = $returnTo === 'dashboard'
-        ? BASE_URL . '/training_plans.php?tab=athletes'
-        : BASE_URL . '/training_plan_edit.php?id=' . $planId;
+    if ($returnTo === 'dashboard') {
+        $target = BASE_URL . '/training_plans.php?tab=athletes';
+    } elseif ($returnTo === 'external') {
+        $target = BASE_URL . '/training_plans.php?tab=external';
+    } elseif ($returnTo === 'plans') {
+        $target = BASE_URL . '/training_plans.php?tab=plans';
+    } elseif ($returnTo === 'registered') {
+        $target = BASE_URL . '/training_plans.php?tab=registered';
+    } else {
+        $target = BASE_URL . '/training_plan_edit.php?id=' . $planId;
+    }
     redirect($target);
 }
 
@@ -41,7 +50,7 @@ if ($isEmailSend && !trainingPlanAccessIsEnabled($pdo, (int)getCurrentCoachId())
 $isPdfExport = $isEmailSend || (string)($_GET['format'] ?? '') === 'pdf';
 
 $planId = $isEmailSend ? intParam($_POST, 'plan_id') : intParam($_GET, 'id');
-$emailReturnTo = in_array((string)($_POST['return_to'] ?? ''), ['dashboard', 'editor'], true)
+$emailReturnTo = in_array((string)($_POST['return_to'] ?? ''), ['dashboard', 'editor', 'external', 'plans', 'registered'], true)
     ? (string)$_POST['return_to']
     : 'editor';
 $plan   = null;
@@ -73,6 +82,7 @@ if (!$plan) {
 }
 
 $recipientEmail = '';
+$wasPlanAlreadySent = !empty($plan['sent_at']);
 if ($isEmailSend) {
     if (
         (int)$plan['is_template'] === 1
@@ -748,19 +758,38 @@ if ($isPdfExport) {
                 throw new RuntimeException('PHPMailer did not confirm delivery.');
             }
             try {
+                $pdo->beginTransaction();
                 $markSentStmt = $pdo->prepare(
                     "UPDATE training_plans
                      SET status = CASE WHEN status = 'draft' THEN 'active' ELSE status END,
                          sent_at = COALESCE(sent_at, CURRENT_TIMESTAMP)
-                     WHERE id = ? AND coach_id = ? AND is_template = 0"
+                     WHERE id = ? AND coach_id = ? AND is_template = 0
+                       AND status IN ('draft', 'active', 'completed')"
                 );
                 $markSentStmt->execute([$planId, (int)getCurrentCoachId()]);
+                if (!$wasPlanAlreadySent && $markSentStmt->rowCount() === 0) {
+                    throw new RuntimeException('Training plan send state changed before it could be saved.');
+                }
+                if (!$wasPlanAlreadySent && (int)($plan['athlete_id'] ?? 0) > 0) {
+                    trainingPlanNotifyAthlete($pdo, $planId, (int)$plan['athlete_id'], (int)getCurrentCoachId());
+                }
+                $pdo->commit();
+                if (!$wasPlanAlreadySent && (int)($plan['athlete_id'] ?? 0) > 0) {
+                    pushNotifyTrainingPlanSent($pdo, $planId, (int)$plan['athlete_id'], (int)getCurrentCoachId());
+                }
             } catch (Throwable $stateError) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 error_log('Training plan email was delivered but sent state could not be saved: ' . $stateError->getMessage());
-                flash('warning', 'PDF bylo odesláno e-mailem, ale stav odeslání se nepodařilo uložit.');
+                flash('warning', 'PDF bylo odesláno e-mailem, ale stav plánu nebo zprávu v profilu sportovce se nepodařilo uložit.');
                 trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
             }
-            flash('success', 'PDF tréninkového plánu bylo odesláno sportovci e-mailem.');
+            $successMessage = 'PDF tréninkového plánu bylo odesláno sportovci e-mailem.';
+            if (!$wasPlanAlreadySent && (int)($plan['athlete_id'] ?? 0) > 0) {
+                $successMessage .= ' Důležité informace o plánu najde sportovec také ve zprávách svého profilu.';
+            }
+            flash('success', $successMessage);
             trainingPlanPrintEmailRedirect($planId, $emailReturnTo);
         }
 

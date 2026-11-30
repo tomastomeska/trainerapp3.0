@@ -19,6 +19,10 @@ require_once __DIR__ . '/surveys.php';
         <span class="quick-tile__label"><i class="fas fa-envelope me-1"></i>Zprávy</span>
         <span class="quick-tile__value"><?= (int)$unreadInboxCount ?></span>
     </a>
+    <a data-shortcut="training_plans" href="<?= BASE_URL ?>/athlete_training_plans.php" class="quick-tile quick-tile-warning">
+        <span class="quick-tile__label"><i class="fas fa-clipboard-list me-1"></i>Tréninkové plány</span>
+        <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
+    </a>
     <a data-shortcut="mealplans" href="<?= BASE_URL ?>/athlete_mealplans.php" class="quick-tile quick-tile-success">
         <span class="quick-tile__label"><i class="fas fa-utensils me-1"></i>Jídelníčky</span>
         <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>

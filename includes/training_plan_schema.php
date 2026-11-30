@@ -92,7 +92,45 @@ function trainingPlanCompletionProgress(?string $completionJson, int $completedW
     $completed = count(array_filter($state)) + $completedWeeks;
     $total = count(TRAINING_PLAN_COMPLETION_SECTIONS) + $totalWeeks;
 
-    return $total > 0 ? (int)round(($completed / $total) * 100) : 0;
+    if ($total === 0) {
+        return 0;
+    }
+
+    return $completed < $total ? min(99, (int)round(($completed / $total) * 100)) : 100;
+}
+
+function trainingPlanListStatus(array $plan, int $completionPercent): string
+{
+    $status = (string)($plan['status'] ?? '');
+    if (empty($plan['sent_at']) && in_array($status, ['draft', 'active', 'completed'], true)) {
+        return $completionPercent >= 100 ? 'ready' : 'draft';
+    }
+
+    return $status;
+}
+
+function trainingPlanHasExternalRecipient(array $plan): bool
+{
+    if ((int)($plan['athlete_id'] ?? 0) > 0) {
+        return false;
+    }
+
+    foreach (['athlete_first_name', 'athlete_last_name', 'athlete_email', 'athlete_phone'] as $field) {
+        if (trim((string)($plan[$field] ?? '')) !== '') {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function trainingPlanListCategory(array $plan): string
+{
+    if ((int)($plan['athlete_id'] ?? 0) > 0) {
+        return 'registered';
+    }
+
+    return trainingPlanHasExternalRecipient($plan) ? 'external' : 'library';
 }
 
 function trainingPlanDashboardGroup(array $plan, ?string $today = null): ?string
@@ -703,6 +741,156 @@ function trainingPlanFetchSupplements(PDO $pdo, int $planId): array
     $stmt->execute([$planId]);
 
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function trainingPlanAthleteNotificationContent(
+    array $plan,
+    array $goalNames,
+    array $supplements,
+    int $weekCount,
+    string $coachName
+): array {
+    $formatFullDate = static function (?string $value): string {
+        $value = trim((string)$value);
+        $date = $value !== '' ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+
+        return $date && $date->format('Y-m-d') === $value ? $date->format('j. n. Y') : '';
+    };
+    $cleanText = static function (?string $value): string {
+        $value = trim((string)$value);
+        if ($value === '') {
+            return '';
+        }
+        $value = preg_replace('/<\s*\/?(?:p|div|br|li|h[1-6])\b[^>]*>/i', "\n", $value) ?? $value;
+        $value = html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $value = preg_replace('/[ \t]+/', ' ', $value) ?? $value;
+        $value = preg_replace('/\n[ \t]+/', "\n", $value) ?? $value;
+        $value = preg_replace('/\n{3,}/', "\n\n", $value) ?? $value;
+
+        return trim($value);
+    };
+
+    $subject = 'Nový tréninkový plán: ' . trim((string)($plan['name'] ?? ''));
+    $lines = [
+        'Trenér ' . ($coachName !== '' ? $coachName : 'váš trenér') . ' vám odeslal nový tréninkový plán.',
+        '',
+        'Název: ' . trim((string)($plan['name'] ?? '')),
+    ];
+
+    $validFrom = trim((string)($plan['valid_from'] ?? ''));
+    $validTo = trim((string)($plan['valid_to'] ?? ''));
+    if ($validFrom !== '' || $validTo !== '') {
+        $fromLabel = $validFrom !== '' ? $formatFullDate($validFrom) : 'bez začátku';
+        $toLabel = $validTo !== '' ? $formatFullDate($validTo) : 'bez konce';
+        $lines[] = 'Platnost: ' . $fromLabel . ' – ' . $toLabel . '.';
+    } else {
+        $lines[] = 'Platnost: není časově omezená.';
+    }
+
+    $goalNames = array_values(array_filter(array_map('trim', $goalNames), static fn(string $name): bool => $name !== ''));
+    if ($goalNames) {
+        $lines[] = 'Cíl plánu: ' . implode(', ', $goalNames) . '.';
+    }
+    $lines[] = 'Rozsah: ' . max(0, $weekCount) . ' ' . ($weekCount === 1 ? 'týden' : ($weekCount >= 2 && $weekCount <= 4 ? 'týdny' : 'týdnů')) . '.';
+
+    $sections = [
+        'Informace od trenéra' => $plan['description'] ?? null,
+        'Výživa' => $plan['nutrition_text'] ?? null,
+        'Regenerace a spánek' => $plan['regeneration_text'] ?? null,
+        'Upozornění' => $plan['warnings_text'] ?? null,
+        'Závěrečné doporučení' => $plan['final_text'] ?? null,
+        'Poznámka k suplementaci' => $plan['supplements_notice'] ?? null,
+    ];
+    foreach ($sections as $label => $value) {
+        $text = $cleanText($value === null ? null : (string)$value);
+        if ($text !== '') {
+            $lines[] = '';
+            $lines[] = $label . ':';
+            $lines[] = $text;
+        }
+    }
+
+    if ($supplements) {
+        $lines[] = '';
+        $lines[] = 'Doporučená suplementace:';
+        foreach ($supplements as $supplement) {
+            $supplementLine = trim((string)($supplement['name'] ?? ''));
+            $amount = trim(implode(' ', array_filter([
+                trim((string)($supplement['amount'] ?? '')),
+                trim((string)($supplement['unit'] ?? '')),
+            ])));
+            if ($amount !== '') {
+                $supplementLine .= ' – ' . $amount;
+            }
+            $timeOfDay = trim((string)($supplement['time_of_day'] ?? ''));
+            $relation = trim((string)($supplement['training_relation'] ?? ''));
+            $duration = trim((string)($supplement['duration'] ?? ''));
+            $details = array_filter([$timeOfDay, $relation, $duration], static fn(string $detail): bool => $detail !== '');
+            if ($details) {
+                $supplementLine .= ' (' . implode(', ', $details) . ')';
+            }
+            $note = $cleanText(isset($supplement['note']) ? (string)$supplement['note'] : null);
+            if ($note !== '') {
+                $supplementLine .= ' – ' . $note;
+            }
+            $lines[] = '- ' . $supplementLine;
+        }
+    }
+
+    $unlockDate = trainingPlanAthleteUnlockDate($plan);
+    $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+    $lines[] = '';
+    if ($unlockDate !== null && $unlockDate > $today) {
+        $lines[] = 'Celý rozpis a cviky se vám zpřístupní ' . $formatFullDate($unlockDate)
+            . ' v sekci Tréninkové plány ve vašem profilu.';
+    } else {
+        $lines[] = 'Celý rozpis a cviky najdete v sekci Tréninkové plány ve svém profilu.';
+    }
+
+    return [
+        'subject' => mb_substr($subject, 0, 255),
+        'body' => implode("\n", $lines),
+    ];
+}
+
+function trainingPlanNotifyAthlete(PDO $pdo, int $planId, int $athleteId, int $coachId): int
+{
+    $planStmt = $pdo->prepare(
+        "SELECT p.*, c.name AS coach_name, c.username AS coach_username
+         FROM training_plans p
+         JOIN coaches c ON c.id = p.coach_id
+         WHERE p.id = ? AND p.coach_id = ? AND p.athlete_id = ?
+           AND p.is_template = 0 AND p.sent_at IS NOT NULL AND p.status IN ('active', 'completed')
+         LIMIT 1"
+    );
+    $planStmt->execute([$planId, $coachId, $athleteId]);
+    $plan = $planStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$plan) {
+        throw new RuntimeException('Cannot notify athlete about a missing or unsent training plan.');
+    }
+
+    $weekCountStmt = $pdo->prepare('SELECT COUNT(*) FROM training_plan_weeks WHERE plan_id = ?');
+    $weekCountStmt->execute([$planId]);
+    $goalNames = trainingPlanGoalNames($pdo, $planId);
+    $supplements = trainingPlanFetchSupplements($pdo, $planId);
+    $coachName = trim((string)($plan['coach_name'] ?? ''));
+    if ($coachName === '') {
+        $coachName = trim((string)($plan['coach_username'] ?? ''));
+    }
+    $content = trainingPlanAthleteNotificationContent(
+        $plan,
+        $goalNames,
+        $supplements,
+        (int)$weekCountStmt->fetchColumn(),
+        $coachName
+    );
+
+    $insertStmt = $pdo->prepare(
+        'INSERT INTO athlete_notifications (athlete_id, subject, body) VALUES (?, ?, ?)'
+    );
+    $insertStmt->execute([$athleteId, $content['subject'], $content['body']]);
+
+    return (int)$pdo->lastInsertId();
 }
 
 // ------------------------------------------------------------

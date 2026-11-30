@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/training_plan_access.php';
 require_once __DIR__ . '/includes/training_plan_schema.php';
+require_once __DIR__ . '/includes/push_notifications.php';
 
 requireLogin();
 
@@ -225,27 +226,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($completionPercent < 100) {
             flash('warning', 'Plán lze odeslat až po dokončení všech sekcí a týdnů na 100 %.');
         } else {
-            $sendStmt = $pdo->prepare(
-                "UPDATE training_plans
-                 SET status = 'active', sent_at = CURRENT_TIMESTAMP
-                 WHERE id = ? AND coach_id = ? AND athlete_id = ? AND is_template = 0
-                   AND status IN ('draft', 'active', 'completed') AND sent_at IS NULL"
-            );
-            $sendStmt->execute([$planId, $coachId, $athleteId]);
-            if ($sendStmt->rowCount() > 0) {
-                flash('success', 'Tréninkový plán byl odeslán do profilu sportovce.');
-            } else {
-                flash('warning', 'Plán se nepodařilo odeslat. Zkontrolujte dokončení a přiřazení sportovce.');
+            try {
+                $pdo->beginTransaction();
+                $sendStmt = $pdo->prepare(
+                    "UPDATE training_plans
+                     SET status = 'active', sent_at = CURRENT_TIMESTAMP
+                     WHERE id = ? AND coach_id = ? AND athlete_id = ? AND is_template = 0
+                       AND status IN ('draft', 'active', 'completed') AND sent_at IS NULL"
+                );
+                $sendStmt->execute([$planId, $coachId, $athleteId]);
+                if ($sendStmt->rowCount() > 0) {
+                    trainingPlanNotifyAthlete($pdo, $planId, $athleteId, $coachId);
+                    $pdo->commit();
+                    pushNotifyTrainingPlanSent($pdo, $planId, $athleteId, $coachId);
+                    flash('success', 'Tréninkový plán byl odeslán do profilu sportovce včetně zprávy s důležitými informacemi.');
+                } else {
+                    $pdo->rollBack();
+                    flash('warning', 'Plán se nepodařilo odeslat. Zkontrolujte dokončení a přiřazení sportovce.');
+                }
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log('Training plan athlete notification failed: ' . $e->getMessage());
+                flash('danger', 'Plán ani zprávu sportovci se nepodařilo odeslat.');
             }
         }
 
-        redirect(BASE_URL . '/training_plans.php?tab=athletes');
+        $returnTab = in_array((string)($_POST['return_to'] ?? ''), ['plans', 'registered'], true) ? (string)$_POST['return_to'] : 'athletes';
+        redirect(BASE_URL . '/training_plans.php?tab=' . $returnTab);
     } elseif (in_array($action, ['delete', 'copy', 'archive', 'unarchive', 'make_template'], true)) {
         $planId = intParam($_POST, 'plan_id');
         $plan   = tpOwnedPlan($pdo, $coachId, $planId);
         if (!$plan) {
             flash('danger', 'Tréninkový plán nebyl nalezen.');
-            redirect(BASE_URL . '/training_plans.php');
+            $returnTab = in_array((string)($_GET['tab'] ?? ''), ['plans', 'external', 'registered'], true) ? (string)$_GET['tab'] : 'athletes';
+            redirect(BASE_URL . '/training_plans.php?tab=' . $returnTab);
         }
 
         if ($action === 'delete') {
@@ -305,7 +321,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('danger', 'Šablonu se nepodařilo vytvořit.');
             }
         }
-        redirect(BASE_URL . '/training_plans.php');
+        $returnTab = in_array((string)($_GET['tab'] ?? ''), ['plans', 'external', 'registered'], true) ? (string)$_GET['tab'] : 'athletes';
+        redirect(BASE_URL . '/training_plans.php?tab=' . $returnTab);
     } elseif ($action === 'send_template') {
         $templateId = intParam($_POST, 'template_id');
         $athleteId  = intParam($_POST, 'athlete_id');
@@ -351,8 +368,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newId,
                 $coachId,
             ]);
+            trainingPlanNotifyAthlete($pdo, $newId, $athleteId, $coachId);
             $pdo->commit();
-            flash('success', 'Šablona byla bez úprav odeslána sportovci.');
+            pushNotifyTrainingPlanSent($pdo, $newId, $athleteId, $coachId);
+            flash('success', 'Šablona byla odeslána sportovci včetně zprávy s důležitými informacemi.');
             redirect(BASE_URL . '/training_plans.php?tab=athletes');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -425,7 +444,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $filterQ        = trim((string)($_GET['q'] ?? ''));
 $filterStatus   = trim((string)($_GET['status'] ?? ''));
 $filterValidity = trim((string)($_GET['validity'] ?? ''));
-if (!array_key_exists($filterStatus, TRAINING_PLAN_STATUSES)) {
+$activeTab = trim((string)($_GET['tab'] ?? 'athletes'));
+if ($activeTab === 'library') {
+    $activeTab = 'plans';
+}
+if (!in_array($activeTab, ['athletes', 'plans', 'external', 'registered', 'templates', 'settings'], true)) {
+    $activeTab = 'athletes';
+}
+if ($filterStatus !== 'ready' && !array_key_exists($filterStatus, TRAINING_PLAN_STATUSES)) {
     $filterStatus = '';
 }
 if (!in_array($filterValidity, ['current', 'future', 'past'], true)) {
@@ -442,10 +468,6 @@ if ($filterQ !== '') {
     $params[] = $like;
     $params[] = $like;
 }
-if ($filterStatus !== '') {
-    $where[]  = 'p.status = ?';
-    $params[] = $filterStatus;
-}
 if ($filterValidity === 'current') {
     $where[] = '(p.valid_from IS NULL OR p.valid_from <= CURDATE()) AND (p.valid_to IS NULL OR p.valid_to >= CURDATE())';
 } elseif ($filterValidity === 'future') {
@@ -458,7 +480,9 @@ $plansStmt = $pdo->prepare(
     'SELECT p.*,
             COALESCE(NULLIF(TRIM(CONCAT(COALESCE(p.athlete_first_name, \'\'), \' \', COALESCE(p.athlete_last_name, \'\'))), \'\'),
                      NULLIF(TRIM(CONCAT(COALESCE(a.first_name, \'\'), \' \', COALESCE(a.last_name, \'\'))), \'\')) AS athlete_display_name,
-            (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count
+            COALESCE(NULLIF(TRIM(p.athlete_email), \'\'), NULLIF(TRIM(a.email), \'\')) AS recipient_email,
+            (SELECT COUNT(*) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS week_count,
+            (SELECT COALESCE(SUM(w.is_complete), 0) FROM training_plan_weeks w WHERE w.plan_id = p.id) AS completed_week_count
      FROM training_plans p
      LEFT JOIN athletes a ON a.id = p.athlete_id
      WHERE ' . implode(' AND ', $where) . '
@@ -466,6 +490,24 @@ $plansStmt = $pdo->prepare(
 );
 $plansStmt->execute($params);
 $plans = $plansStmt->fetchAll();
+foreach ($plans as &$plan) {
+    $plan['completion_percent'] = trainingPlanCompletionProgress(
+        $plan['completion_json'] === null ? null : (string)$plan['completion_json'],
+        (int)$plan['completed_week_count'],
+        (int)$plan['week_count']
+    );
+    $plan['list_status'] = trainingPlanListStatus($plan, $plan['completion_percent']);
+}
+unset($plan);
+$plans = array_values(array_filter($plans, static function (array $plan) use ($activeTab, $filterStatus): bool {
+    if ($filterStatus !== '' && $plan['list_status'] !== $filterStatus) {
+        return false;
+    }
+    if (in_array($activeTab, ['external', 'registered'], true)) {
+        return trainingPlanListCategory($plan) === $activeTab;
+    }
+    return true;
+}));
 
 $goalNamesByPlan = [];
 if ($plans) {
@@ -502,10 +544,6 @@ $athletesStmt->execute([$coachId]);
 $athletes = $athletesStmt->fetchAll();
 $planNameOptions = trainingPlanSavedNames($pdo, $coachId);
 
-$activeTab = trim((string)($_GET['tab'] ?? 'athletes'));
-if (!in_array($activeTab, ['athletes', 'plans', 'templates', 'settings'], true)) {
-    $activeTab = 'athletes';
-}
 $dashboardPlanGroups = ['active_sent' => [], 'preparation' => [], 'future' => []];
 $dashboardPlansStmt = $pdo->prepare(
     "SELECT p.id, p.name, p.status, p.valid_from, p.valid_to, p.sent_at, p.completion_json,
@@ -522,7 +560,7 @@ $dashboardPlansStmt = $pdo->prepare(
      FROM training_plans p
      LEFT JOIN athletes a ON a.id = p.athlete_id
      WHERE p.coach_id = ? AND p.is_template = 0
-       AND (p.athlete_id IS NOT NULL OR NULLIF(TRIM(p.athlete_email), '') IS NOT NULL)
+       AND p.athlete_id IS NOT NULL
        AND p.status IN ('draft', 'active')
      ORDER BY p.valid_from ASC, p.updated_at DESC, p.id DESC"
 );
@@ -545,6 +583,41 @@ require_once __DIR__ . '/includes/header.php';
 renderHeader('Tréninkové plány', false, true);
 ?>
 
+<style>
+    .training-plan-table-wrap { overflow: visible; }
+    .training-plan-table td { overflow-wrap: anywhere; }
+    @media (max-width: 991.98px) {
+        .training-plan-table thead { display: none; }
+        .training-plan-table,
+        .training-plan-table tbody,
+        .training-plan-table tr,
+        .training-plan-table td { display: block; width: 100%; }
+        .training-plan-table tr {
+            width: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            margin: .7rem;
+            padding: .45rem .65rem;
+        }
+        .training-plan-table td {
+            border: 0;
+            border-bottom: 1px dashed #e2e8f0;
+            padding: .42rem 0;
+            text-align: left !important;
+            white-space: normal;
+        }
+        .training-plan-table td:last-child { border-bottom: 0; }
+        .training-plan-table td::before {
+            content: attr(data-label);
+            display: block;
+            color: #64748b;
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+    }
+</style>
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <h2 class="mb-0"><i class="fas fa-clipboard-list me-2 text-warning"></i>Tréninkové plány</h2>
     <button class="btn btn-warning fw-bold" data-bs-toggle="modal" data-bs-target="#addPlanModal">
@@ -565,6 +638,16 @@ renderHeader('Tréninkové plány', false, true);
     <li class="nav-item">
         <a class="nav-link <?= $activeTab === 'plans' ? 'active fw-bold' : '' ?>" href="<?= BASE_URL ?>/training_plans.php?tab=plans">
             <i class="fas fa-clipboard-list me-1"></i>Všechny plány
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link <?= $activeTab === 'external' ? 'active fw-bold' : '' ?>" href="<?= BASE_URL ?>/training_plans.php?tab=external">
+            <i class="fas fa-envelope me-1"></i>Plány mimo TrainerApp
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link <?= $activeTab === 'registered' ? 'active fw-bold' : '' ?>" href="<?= BASE_URL ?>/training_plans.php?tab=registered">
+            <i class="fas fa-users me-1"></i>Plány v TrainerApp
         </a>
     </li>
     <li class="nav-item">
@@ -615,7 +698,7 @@ renderHeader('Tréninkové plány', false, true);
                                                 <a class="text-decoration-none" href="<?= BASE_URL ?>/training_plan_edit.php?id=<?= $planId ?>"><?= h($dashboardPlan['name']) ?></a>
                                             </h3>
                                             <?php if ($group === 'preparation'): ?>
-                                                <span class="badge bg-warning text-dark"><?= (int)$dashboardPlan['completion_percent'] ?> %</span>
+                                                <span class="badge bg-warning text-dark"><?= (int)$dashboardPlan['completion_percent'] >= 100 ? 'Připraveno k odeslání' : (int)$dashboardPlan['completion_percent'] . ' %' ?></span>
                                             <?php elseif ($group === 'future'): ?>
                                                 <span class="badge <?= !empty($dashboardPlan['sent_at']) ? 'bg-success' : 'bg-secondary' ?>">
                                                     <?= !empty($dashboardPlan['sent_at']) ? 'Odesláno' : 'Neodesláno' ?>
@@ -624,9 +707,6 @@ renderHeader('Tréninkové plány', false, true);
                                         </div>
                                         <div class="small text-muted mb-2">
                                             <i class="fas fa-user me-1"></i><?= h($dashboardPlan['athlete_display_name']) ?>
-                                            <?php if ((int)($dashboardPlan['athlete_id'] ?? 0) <= 0): ?>
-                                                <span class="badge bg-secondary ms-1">Externí sportovec</span>
-                                            <?php endif; ?>
                                         </div>
                                         <div class="small text-muted mb-2">
                                             <?php if ($validFrom || $validTo): ?>
@@ -651,29 +731,32 @@ renderHeader('Tréninkové plány', false, true);
                                             <a href="<?= BASE_URL ?>/training_plan_edit.php?id=<?= $planId ?>" class="btn btn-sm btn-outline-primary">
                                                 <i class="fas fa-edit me-1"></i><?= $group === 'preparation' ? 'Pokračovat' : 'Upravit' ?>
                                             </a>
-                                            <?php if ($group === 'preparation' && (int)($dashboardPlan['athlete_id'] ?? 0) > 0 && (int)$dashboardPlan['completion_percent'] >= 100): ?>
+                                            <?php if ($group === 'preparation'): ?>
                                                 <form method="post" onsubmit="return confirm('Odeslat hotový plán do profilu sportovce?');">
                                                     <?= csrfField() ?>
                                                     <input type="hidden" name="action" value="send_to_athlete">
                                                     <input type="hidden" name="plan_id" value="<?= $planId ?>">
-                                                    <button type="submit" class="btn btn-sm btn-warning fw-bold">
-                                                        <i class="fas fa-paper-plane me-1"></i>Odeslat sportovci
+                                                    <button type="submit" class="btn btn-sm btn-warning fw-bold"<?= (int)$dashboardPlan['completion_percent'] < 100 ? ' disabled' : '' ?>>
+                                                        <i class="fas fa-paper-plane me-1"></i>Odeslat do profilu
                                                     </button>
                                                 </form>
                                             <?php endif; ?>
-                                            <?php if ($canEmailPlan): ?>
-                                                <form method="post" action="<?= BASE_URL ?>/training_plan_print.php"
-                                                      onsubmit="return confirm('Odeslat sportovci PDF s tréninkovým plánem e-mailem?');">
-                                                    <?= csrfField() ?>
-                                                    <input type="hidden" name="action" value="email_pdf">
-                                                    <input type="hidden" name="plan_id" value="<?= $planId ?>">
-                                                    <input type="hidden" name="return_to" value="dashboard">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger">
-                                                        <i class="fas fa-envelope me-1"></i>Odeslat PDF e-mailem
-                                                    </button>
-                                                </form>
-                                            <?php endif; ?>
+                                            <form method="post" action="<?= BASE_URL ?>/training_plan_print.php"
+                                                  onsubmit="return confirm('Odeslat sportovci PDF s tréninkovým plánem e-mailem?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="email_pdf">
+                                                <input type="hidden" name="plan_id" value="<?= $planId ?>">
+                                                <input type="hidden" name="return_to" value="dashboard">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"<?= $canEmailPlan ? '' : ' disabled' ?>>
+                                                    <i class="fas fa-envelope me-1"></i>Odeslat PDF e-mailem
+                                                </button>
+                                            </form>
                                         </div>
+                                        <?php if ((int)$dashboardPlan['completion_percent'] < 100): ?>
+                                            <div class="small text-muted mt-2">Odeslání je možné po dokončení plánu na 100 %.</div>
+                                        <?php elseif (!$canEmailPlan): ?>
+                                            <div class="small text-muted mt-2">Pro odeslání e-mailem doplňte platnou adresu v plánu nebo profilu sportovce.</div>
+                                        <?php endif; ?>
                                     </div>
                                 </article>
                             <?php endforeach; ?>
@@ -685,10 +768,11 @@ renderHeader('Tréninkové plány', false, true);
     </div>
 <?php endif; ?>
 
-<?php if ($activeTab === 'plans'): ?>
+<?php if (in_array($activeTab, ['plans', 'external', 'registered'], true)): ?>
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body py-3">
         <form method="get" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="<?= h($activeTab) ?>">
             <div class="col-12 col-md-4">
                 <label class="form-label small fw-bold mb-1" for="filterQ">Hledat (název / sportovec)</label>
                 <input type="search" class="form-control form-control-sm" id="filterQ" name="q"
@@ -701,6 +785,7 @@ renderHeader('Tréninkové plány', false, true);
                     <?php foreach (TRAINING_PLAN_STATUSES as $statusKey => $statusLabel): ?>
                         <option value="<?= h($statusKey) ?>" <?= $filterStatus === $statusKey ? 'selected' : '' ?>><?= h($statusLabel) ?></option>
                     <?php endforeach; ?>
+                    <option value="ready" <?= $filterStatus === 'ready' ? 'selected' : '' ?>>Připravený k odeslání</option>
                 </select>
             </div>
             <div class="col-6 col-md-3">
@@ -714,7 +799,7 @@ renderHeader('Tréninkové plány', false, true);
             </div>
             <div class="col-12 col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-sm btn-dark flex-fill"><i class="fas fa-filter me-1"></i>Filtrovat</button>
-                <a href="<?= BASE_URL ?>/training_plans.php" class="btn btn-sm btn-outline-secondary" title="Zrušit filtry"><i class="fas fa-times"></i></a>
+                <a href="<?= BASE_URL ?>/training_plans.php?tab=<?= h($activeTab) ?>" class="btn btn-sm btn-outline-secondary" title="Zrušit filtry"><i class="fas fa-times"></i></a>
             </div>
         </form>
     </div>
@@ -723,23 +808,23 @@ renderHeader('Tréninkové plány', false, true);
 
 <div class="row g-4 <?= $activeTab === 'athletes' ? 'd-none' : '' ?>">
     <div class="col-12">
-        <div class="card border-0 shadow-sm mb-4 <?= $activeTab === 'plans' ? '' : 'd-none' ?>">
+        <div class="card border-0 shadow-sm mb-4 <?= in_array($activeTab, ['plans', 'external', 'registered'], true) ? '' : 'd-none' ?>">
             <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-                <span class="fw-bold"><i class="fas fa-clipboard-list me-2 text-warning"></i>Moje plány</span>
+                <span class="fw-bold"><i class="fas fa-clipboard-list me-2 text-warning"></i><?= $activeTab === 'external' ? 'Plány mimo TrainerApp' : ($activeTab === 'registered' ? 'Plány v TrainerApp' : 'Všechny plány') ?></span>
                 <span class="badge bg-warning text-dark"><?= count($plans) ?></span>
             </div>
             <?php if (empty($plans)): ?>
                 <div class="card-body text-center py-5">
                     <div class="display-4 text-muted mb-3">📝</div>
-                    <h5 class="text-muted">Zatím žádné tréninkové plány</h5>
-                    <p class="text-muted mb-3">Vytvořte svůj první tréninkový plán – samostatně do knihovny, nebo rovnou pro sportovce.</p>
+                    <h5 class="text-muted">Žádné plány k zobrazení</h5>
+                    <p class="text-muted mb-3"><?= $activeTab === 'external' ? 'Tyto plány jsou určeny příjemcům bez profilu a odesílají se e-mailem.' : ($activeTab === 'registered' ? 'Zde najdete plány přiřazené registrovaným sportovcům.' : 'Zde najdete všechny své plány včetně plánů bez sportovce.') ?></p>
                     <button class="btn btn-warning fw-bold" data-bs-toggle="modal" data-bs-target="#addPlanModal">
                         <i class="fas fa-plus me-1"></i>Vytvořit první plán
                     </button>
                 </div>
             <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                <div class="training-plan-table-wrap">
+                    <table class="table table-hover align-middle mb-0 training-plan-table">
                         <thead class="table-light">
                             <tr>
                                 <th>Plán</th>
@@ -754,9 +839,14 @@ renderHeader('Tréninkové plány', false, true);
                                 <?php
                                 $planId = (int)$plan['id'];
                                 $goalNames = $goalNamesByPlan[$planId] ?? [];
+                                $planCategory = trainingPlanListCategory($plan);
+                                $canSend = in_array((string)$plan['status'], ['draft', 'active', 'completed'], true);
+                                $hasEmail = filter_var(trim((string)($plan['recipient_email'] ?? '')), FILTER_VALIDATE_EMAIL) !== false;
+                                $isReady = (int)$plan['completion_percent'] >= 100;
+                                $canEmailPlan = $canSend && $hasEmail && $isReady;
                                 ?>
                                 <tr>
-                                    <td>
+                                    <td data-label="Plán">
                                         <a href="<?= BASE_URL ?>/training_plan_edit.php?id=<?= $planId ?>" class="fw-bold text-decoration-none">
                                             <?= h($plan['name']) ?>
                                         </a>
@@ -774,19 +864,33 @@ renderHeader('Tréninkové plány', false, true);
                                             · upraveno <?= h(date('j. n. Y H:i', strtotime($plan['updated_at']))) ?>
                                         </div>
                                     </td>
-                                    <td>
+                                    <td data-label="Sportovec">
                                         <?php if (trim((string)$plan['athlete_display_name']) !== ''): ?>
                                             <i class="fas fa-user me-1 text-muted"></i><?= h($plan['athlete_display_name']) ?>
                                         <?php else: ?>
                                             <span class="badge bg-light text-muted border">Bez sportovce</span>
                                         <?php endif; ?>
+                                        <?php if ($planCategory === 'registered'): ?>
+                                            <div><span class="badge bg-light text-dark border">Sportovec v TrainerApp</span></div>
+                                        <?php elseif ($planCategory === 'external'): ?>
+                                            <div><span class="badge bg-light text-dark border">Mimo TrainerApp</span></div>
+                                        <?php endif; ?>
+                                        <?php if ($planCategory === 'external' && trim((string)($plan['athlete_email'] ?? '')) !== ''): ?>
+                                            <div class="small text-muted"><?= h($plan['athlete_email']) ?></div>
+                                        <?php endif; ?>
                                     </td>
-                                    <td>
-                                        <span class="badge <?= h(trainingPlanStatusBadgeClass((string)$plan['status'])) ?>">
-                                            <?= h(trainingPlanStatusLabel((string)$plan['status'])) ?>
+                                    <td data-label="Stav">
+                                        <span class="badge <?= $plan['list_status'] === 'ready' ? 'bg-info text-dark' : h(trainingPlanStatusBadgeClass((string)$plan['list_status'])) ?>">
+                                            <?= $plan['list_status'] === 'ready' ? 'Připravený k odeslání' : h(trainingPlanStatusLabel((string)$plan['list_status'])) ?>
                                         </span>
+                                        <?php if (!empty($plan['sent_at'])): ?>
+                                            <div class="small text-success mt-1">Odesláno</div>
+                                        <?php endif; ?>
+                                        <?php if (empty($plan['sent_at'])): ?>
+                                            <div class="small text-muted mt-1">Dokončeno <?= (int)$plan['completion_percent'] ?> %</div>
+                                        <?php endif; ?>
                                     </td>
-                                    <td class="small">
+                                    <td class="small" data-label="Platnost">
                                         <?php if ($plan['valid_from'] || $plan['valid_to']): ?>
                                             <?= $plan['valid_from'] ? h(date('j. n. Y', strtotime($plan['valid_from']))) : '…' ?>
                                             –
@@ -795,7 +899,7 @@ renderHeader('Tréninkové plány', false, true);
                                             <span class="text-muted">Neurčeno</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-end text-nowrap">
+                                    <td class="text-end" data-label="Akce">
                                         <a href="<?= BASE_URL ?>/training_plan_edit.php?id=<?= $planId ?>"
                                            class="btn btn-sm btn-outline-primary" title="Otevřít a upravit">
                                             <i class="fas fa-edit"></i>
@@ -808,6 +912,30 @@ renderHeader('Tréninkové plány', false, true);
                                            class="btn btn-sm btn-outline-danger" title="Stáhnout PDF">
                                             <i class="fas fa-file-pdf"></i>
                                         </a>
+                                        <?php if ($planCategory === 'registered' && empty($plan['sent_at'])): ?>
+                                            <form method="post" class="d-inline"
+                                                  onsubmit="return confirm('Odeslat hotový plán do profilu sportovce?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="send_to_athlete">
+                                                <input type="hidden" name="plan_id" value="<?= $planId ?>">
+                                                <input type="hidden" name="return_to" value="<?= h($activeTab) ?>">
+                                                <button type="submit" class="btn btn-sm btn-warning"<?= $canSend && $isReady ? '' : ' disabled' ?>>
+                                                    <i class="fas fa-paper-plane me-1"></i>Odeslat do profilu
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                        <?php if (in_array($planCategory, ['registered', 'external'], true)): ?>
+                                            <form method="post" action="<?= BASE_URL ?>/training_plan_print.php" class="d-inline"
+                                                  onsubmit="return confirm('Odeslat PDF s tréninkovým plánem e-mailem?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="email_pdf">
+                                                <input type="hidden" name="plan_id" value="<?= $planId ?>">
+                                                <input type="hidden" name="return_to" value="<?= h($activeTab) ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"<?= $canEmailPlan ? '' : ' disabled' ?>>
+                                                    <i class="fas fa-envelope me-1"></i>Odeslat PDF e-mailem
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
                                         <div class="btn-group">
                                             <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle"
                                                     data-bs-toggle="dropdown" aria-expanded="false" title="Další akce">
@@ -856,6 +984,17 @@ renderHeader('Tréninkové plány', false, true);
                                                 </li>
                                             </ul>
                                         </div>
+                                        <?php if (in_array($planCategory, ['registered', 'external'], true) && !$canEmailPlan): ?>
+                                            <div class="small text-muted mt-1">
+                                                <?php if (!$canSend): ?>
+                                                    Pro odeslání nejprve obnovte plán z archivu.
+                                                <?php elseif (!$isReady): ?>
+                                                    Odeslání je možné po dokončení plánu na 100 %.
+                                                <?php else: ?>
+                                                    Pro odeslání e-mailem doplňte platnou adresu.
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -875,8 +1014,8 @@ renderHeader('Tréninkové plány', false, true);
                     Zatím nemáte žádné šablony. U libovolného plánu zvolte <em>Uložit jako šablonu</em> a poté ji použijte pro dalšího sportovce.
                 </div>
             <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                <div class="training-plan-table-wrap">
+                    <table class="table table-hover align-middle mb-0 training-plan-table">
                         <thead class="table-light">
                             <tr>
                                 <th>Šablona</th>
@@ -888,12 +1027,12 @@ renderHeader('Tréninkové plány', false, true);
                             <?php foreach ($templates as $template): ?>
                                 <?php $templateId = (int)$template['id']; ?>
                                 <tr>
-                                    <td>
+                                    <td data-label="Šablona">
                                         <span class="fw-bold"><?= h($template['name']) ?></span>
                                         <div class="small text-muted">Upraveno <?= h(date('j. n. Y H:i', strtotime($template['updated_at']))) ?></div>
                                     </td>
-                                    <td class="small text-muted"><?= (int)$template['week_count'] ?> týdnů</td>
-                                    <td class="text-end text-nowrap">
+                                    <td class="small text-muted" data-label="Rozsah"><?= (int)$template['week_count'] ?> týdnů</td>
+                                    <td class="text-end" data-label="Akce">
                                         <form method="post" class="d-inline-flex gap-1 align-items-center flex-wrap justify-content-end">
                                             <?= csrfField() ?>
                                             <input type="hidden" name="action" value="use_template">

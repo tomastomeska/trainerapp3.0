@@ -79,7 +79,7 @@ function adminBaseUrl(): string {
         return '';
     }
 
-    if (preg_match('#^(.*)/(admin/[^/]+\\.php|login_admin\\.php|logout_admin\\.php)$#', $script, $m)) {
+    if (preg_match('#^(.*)/((?:admin|scripts)/[^/]+\\.php|login_admin\\.php|logout_admin\\.php)$#', $script, $m)) {
         $base = $m[1] ?? '';
         return ($base === '/' || $base === '.') ? '' : rtrim($base, '/');
     }

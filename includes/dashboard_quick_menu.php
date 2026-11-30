@@ -22,7 +22,8 @@ function dashboardQuickMenuCatalog(string $role): array {
     }
     if ($role === 'athlete') {
         return [
-            'messages' => $common['messages'], 'mealplans' => $common['mealplans'],
+            'messages' => $common['messages'], 'training_plans' => 'Tréninkové plány',
+            'mealplans' => $common['mealplans'],
             'food' => 'Strava', 'graphs' => 'Grafy', 'calendar' => $common['calendar'],
             'diary' => $common['diary'],
             'password' => 'Heslo', 'gallery' => $common['gallery'], 'files' => 'Soubory',
@@ -41,10 +42,23 @@ function dashboardQuickMenuEnsureSchema(PDO $pdo): void {
             user_type ENUM('coach','athlete') NOT NULL,
             user_id INT UNSIGNED NOT NULL,
             items_json TEXT NOT NULL,
+            items_version TINYINT UNSIGNED NOT NULL DEFAULT 1,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (user_type, user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+    $versionColumn = $pdo->prepare(
+        'SELECT 1 FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+         LIMIT 1'
+    );
+    $versionColumn->execute(['dashboard_quick_menu_preferences', 'items_version']);
+    if (!$versionColumn->fetchColumn()) {
+        $pdo->exec(
+            'ALTER TABLE dashboard_quick_menu_preferences
+             ADD COLUMN items_version TINYINT UNSIGNED NOT NULL DEFAULT 1 AFTER items_json'
+        );
+    }
 }
 
 function dashboardQuickMenuValidate(string $role, array $items): void {
@@ -61,26 +75,53 @@ function dashboardQuickMenuSave(PDO $pdo, string $role, int $userId, array $item
     dashboardLayoutValidateUser($role, $userId);
     dashboardQuickMenuValidate($role, $items);
     $stmt = $pdo->prepare(
-        'INSERT INTO dashboard_quick_menu_preferences (user_type, user_id, items_json) VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE items_json = VALUES(items_json)'
+        'INSERT INTO dashboard_quick_menu_preferences (user_type, user_id, items_json, items_version) VALUES (?, ?, ?, 3)
+         ON DUPLICATE KEY UPDATE items_json = VALUES(items_json), items_version = 3'
     );
     $stmt->execute([$role, $userId, json_encode(array_values($items), JSON_THROW_ON_ERROR)]);
 }
 
+function dashboardQuickMenuUpgradeSelection(string $role, array $items, int $version): array {
+    if ($version < 2 && $role === 'coach' && !in_array('training_plans', $items, true)) {
+        $items[] = 'training_plans';
+    }
+    if ($version < 3 && $role === 'athlete' && !in_array('training_plans', $items, true)) {
+        $items[] = 'training_plans';
+    }
+
+    return ['items' => array_values($items), 'version' => 3];
+}
+
 function dashboardQuickMenuLoad(PDO $pdo, string $role, int $userId): array {
     dashboardLayoutValidateUser($role, $userId);
-    $stmt = $pdo->prepare('SELECT items_json FROM dashboard_quick_menu_preferences WHERE user_type = ? AND user_id = ?');
+    $stmt = $pdo->prepare('SELECT items_json, items_version FROM dashboard_quick_menu_preferences WHERE user_type = ? AND user_id = ?');
     $stmt->execute([$role, $userId]);
-    $json = $stmt->fetchColumn();
-    if ($json === false) {
+    $preference = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$preference) {
         return array_keys(dashboardQuickMenuCatalog($role));
     }
-    $items = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    $items = json_decode((string)$preference['items_json'], true, 512, JSON_THROW_ON_ERROR);
     if (!is_array($items) || !array_is_list($items)) {
         throw new UnexpectedValueException('Invalid stored quick menu.');
     }
     dashboardQuickMenuValidate($role, $items);
-    return $items;
+    $upgrade = dashboardQuickMenuUpgradeSelection($role, $items, (int)$preference['items_version']);
+    dashboardQuickMenuValidate($role, $upgrade['items']);
+    if ((int)$preference['items_version'] < $upgrade['version']) {
+        $updateStmt = $pdo->prepare(
+            'UPDATE dashboard_quick_menu_preferences
+             SET items_json = ?, items_version = ?
+             WHERE user_type = ? AND user_id = ?'
+        );
+        $updateStmt->execute([
+            json_encode($upgrade['items'], JSON_THROW_ON_ERROR),
+            $upgrade['version'],
+            $role,
+            $userId,
+        ]);
+    }
+
+    return $upgrade['items'];
 }
 
 function renderDashboardQuickMenu(string $role, int $userId, string $tiles): void {

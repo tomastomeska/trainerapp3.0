@@ -13,6 +13,8 @@ function expectPush(bool $condition, string $message): void
 
 $valid = ['athlete', 42, 'TrainerApp', 'Nova zprava.', '/zpravy.php', 'new_message', 'messages', 'message:10'];
 expectPush(pushNotificationInputIsValid(...$valid), 'Valid notification was rejected.');
+$trainingPlanPush = ['athlete', 42, 'Nový plán', 'Trenér poslal plán.', '/athlete_training_plan_detail.php?id=10', 'training_plan_sent', 'training_plans', 'training_plan_sent:10'];
+expectPush(pushNotificationInputIsValid(...$trainingPlanPush), 'Valid training plan notification was rejected.');
 foreach ([
     [0, 'admin'],
     [1, 0],

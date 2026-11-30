@@ -62,8 +62,10 @@ expectReminderTemplate(
 $custom = $defaults;
 $custom['diary_title'] = 'Čas na {{title}}';
 $custom['video_admin_athlete_body'] = 'Administrátor sdílí: {{video_title}}';
+$custom['training_plan_title'] = 'Novinka: {{plan_name}}';
+$custom['training_plan_body'] = '{{coach_name}} posílá plán';
 $saved = pushSaveReminderTemplates($pdo, $custom);
-expectReminderTemplate($saved === $custom, 'Saving valid reminder and video templates should preserve their text.');
+expectReminderTemplate($saved === $custom, 'Saving valid reminder, video, and training plan templates should preserve their text.');
 expectReminderTemplate(
     pushLoadReminderTemplates($pdo) === $custom,
     'Saved reminder and video templates should be loaded for the notification worker.'
@@ -71,6 +73,14 @@ expectReminderTemplate(
 expectReminderTemplate(
     pushRenderReminderTemplate($custom['video_admin_athlete_body'], ['video_title' => 'Ukázka'], 240, 'Video') === 'Administrátor sdílí: Ukázka',
     'Video templates must render their supported placeholders.'
+);
+expectReminderTemplate(
+    pushRenderReminderTemplate($custom['training_plan_title'], ['plan_name' => 'Síla'], 100, 'Plán') === 'Novinka: Síla',
+    'Training plan titles must render their supported placeholders.'
+);
+expectReminderTemplate(
+    pushRenderReminderTemplate($custom['training_plan_body'], ['coach_name' => 'Trenér'], 240, 'Plán') === 'Trenér posílá plán',
+    'Training plan bodies must render their supported placeholders.'
 );
 
 $invalid = $custom;

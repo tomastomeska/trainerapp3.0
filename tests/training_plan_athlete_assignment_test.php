@@ -3,6 +3,18 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/training_plan_schema.php';
 
+foreach ([
+    [['athlete_id' => 12, 'athlete_email' => 'user@example.cz'], 'registered'],
+    [['athlete_id' => null, 'athlete_email' => 'user@example.cz'], 'external'],
+    [['athlete_id' => null, 'athlete_first_name' => 'Eva', 'athlete_email' => ''], 'external'],
+    [['athlete_id' => null, 'athlete_first_name' => ' ', 'athlete_email' => null], 'library'],
+    [['athlete_id' => null], 'library'],
+] as [$plan, $expected]) {
+    if (trainingPlanListCategory($plan) !== $expected) {
+        throw new RuntimeException('Plans must be classified by their assigned athlete and external contact details.');
+    }
+}
+
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('CREATE TABLE athletes (id INTEGER PRIMARY KEY, first_name TEXT, last_name TEXT, email TEXT, phone_contact TEXT)');

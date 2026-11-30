@@ -93,6 +93,22 @@ $videoTemplateExamples = [
     'video_admin_athlete_body' => ['video_title' => 'Novinky v aplikaci'],
     'video_admin_coach_body' => ['video_title' => 'Novinky v aplikaci'],
 ];
+$trainingPlanTemplateLabels = [
+    'training_plan_title' => 'Nadpis oznámení',
+    'training_plan_body' => 'Text oznámení',
+];
+$trainingPlanTemplateExamples = [
+    'training_plan_title' => ['plan_name' => 'Silová příprava'],
+    'training_plan_body' => ['coach_name' => 'Jan Novák'],
+];
+$trainingPlanTemplateLimits = [
+    'training_plan_title' => 100,
+    'training_plan_body' => 240,
+];
+$trainingPlanTemplateFallbacks = [
+    'training_plan_title' => 'Nový tréninkový plán',
+    'training_plan_body' => 'Trenér vám odeslal nový tréninkový plán.',
+];
 $defaultTemplates = pushReminderTemplateDefaults();
 foreach ($calendarEventTemplateLabels as $key => $_label) {
     $previewExamples[$key] = $calendarEventSample;
@@ -109,13 +125,18 @@ foreach ($videoTemplateLabels as $key => $_label) {
     $previewLimits[$key] = 240;
     $previewFallbacks[$key] = 'Nové video v TrainerApp.';
 }
+foreach ($trainingPlanTemplateLabels as $key => $_label) {
+    $previewExamples[$key] = $trainingPlanTemplateExamples[$key];
+    $previewLimits[$key] = $trainingPlanTemplateLimits[$key];
+    $previewFallbacks[$key] = $trainingPlanTemplateFallbacks[$key];
+}
 
 renderAdminHeader('Šablony push oznámení');
 ?>
 <div class="container-fluid py-3">
     <div class="mb-4">
         <h1 class="h3 mb-1"><i class="fas fa-bell me-2 text-warning"></i>Šablony push oznámení</h1>
-        <p class="text-muted mb-0">Upravte texty připomínek, kalendáře a sdílení videí. Změny se projeví u nově zařazených oznámení.</p>
+        <p class="text-muted mb-0">Upravte texty připomínek, kalendáře, videí a tréninkových plánů. Změny se projeví u nově zařazených oznámení.</p>
     </div>
 
     <?php if ($error !== null): ?><div class="alert alert-danger" role="alert"><?= h($error) ?></div><?php endif; ?>
@@ -237,6 +258,37 @@ renderAdminHeader('Šablony push oznámení');
                         <div class="border rounded p-3 h-100">
                             <label class="form-label fw-semibold" for="<?= h($key) ?>"><?= h($label) ?></label>
                             <textarea class="form-control" id="<?= h($key) ?>" name="templates[<?= h($key) ?>]" rows="3" maxlength="500" required><?= h($templates[$key]) ?></textarea>
+                            <div class="form-text mb-3">
+                                Proměnné:
+                                <?php foreach ($allowedVariables[$key] as $index => $variable): ?>
+                                    <?= $index > 0 ? ', ' : '' ?><code>{{<?= h($variable) ?>}}</code>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="rounded bg-light p-3">
+                                <div class="small text-muted fw-semibold mb-2">NÁHLED</div>
+                                <div data-preview-output="<?= h($key) ?>"><?= h(pushRenderReminderTemplate($templates[$key], $previewExamples[$key], $previewLimits[$key], $previewFallbacks[$key])) ?></div>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header fw-bold bg-dark text-white"><i class="fas fa-clipboard-list me-2"></i>Notifikace tréninkových plánů</div>
+            <div class="card-body">
+                <p class="text-muted">Sportovec dostane push oznámení, když mu trenér odešle tréninkový plán. Oznámení otevře detail plánu v profilu.</p>
+                <div class="row g-3">
+                    <?php foreach ($trainingPlanTemplateLabels as $key => $label): ?>
+                    <div class="col-12 col-xl-6">
+                        <div class="border rounded p-3 h-100">
+                            <label class="form-label fw-semibold" for="<?= h($key) ?>"><?= h($label) ?></label>
+                            <?php if ($key === 'training_plan_title'): ?>
+                                <input class="form-control" id="<?= h($key) ?>" name="templates[<?= h($key) ?>]" maxlength="500" required value="<?= h($templates[$key]) ?>">
+                            <?php else: ?>
+                                <textarea class="form-control" id="<?= h($key) ?>" name="templates[<?= h($key) ?>]" rows="3" maxlength="500" required><?= h($templates[$key]) ?></textarea>
+                            <?php endif; ?>
                             <div class="form-text mb-3">
                                 Proměnné:
                                 <?php foreach ($allowedVariables[$key] as $index => $variable): ?>
