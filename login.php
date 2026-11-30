@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/login_theme.php';
 
 // Přesměrovat přihlášeného na dashboard
 if (isLoggedIn()) {
@@ -425,6 +426,21 @@ $iosStoreUrl = filter_var($iosMarketUrl, FILTER_VALIDATE_URL) && strtolower((str
     ? $iosMarketUrl
     : '';
 $showFormOnLoad = $_SERVER['REQUEST_METHOD'] === 'POST';
+$loginThemeSchedule = json_decode(getAppSetting('login_theme_schedule', ''), true);
+$loginTheme = getActiveLoginTheme(is_array($loginThemeSchedule) ? $loginThemeSchedule : []);
+$loginThemeImages = [
+    'autumn' => BASE_URL . '/assets/images/login-themes/halloween.webp',
+    'new_year' => BASE_URL . '/assets/images/login-themes/new-year.webp',
+    'easter' => BASE_URL . '/assets/images/login-themes/easter.webp',
+    'valentines' => BASE_URL . '/assets/images/login-themes/valentines.webp',
+    'spring' => BASE_URL . '/assets/images/login-themes/spring.webp',
+    'summer' => BASE_URL . '/assets/images/login-themes/summer.webp',
+    'christmas' => BASE_URL . '/assets/images/login-themes/christmas.webp',
+];
+$loginThemeImage = $loginThemeImages[$loginTheme] ?? '';
+$displayLogoUrl = $loginThemeImage !== ''
+    ? $loginThemeImage
+    : ($logoUrl ?: BASE_URL . '/assets/images/login-themes/default.webp');
 ?>
 <!DOCTYPE html>
 <html lang="cs">
@@ -1076,17 +1092,13 @@ $showFormOnLoad = $_SERVER['REQUEST_METHOD'] === 'POST';
 <body class="<?= $showFormOnLoad ? 'show-form' : '' ?>">
     <div class="login-wrap">
         <div class="brand">
-            <?php if ($logoUrl): ?>
-                <div class="brand-stage">
-                    <img src="<?= h($logoUrl) ?>"
-                        alt="<?= h(APP_NAME) ?>"
-                        id="brandLogo"
-                        class="brand-logo"
-                        title="Dvojklik pro administraci">
-                </div>
-            <?php else: ?>
-                <h1 id="brandLogo" class="brand-fallback" title="Dvojklik pro administraci"><?= h(APP_NAME) ?></h1>
-            <?php endif; ?>
+            <div class="brand-stage">
+                <img src="<?= h($displayLogoUrl) ?>"
+                    alt="<?= h(APP_NAME) ?>"
+                    id="brandLogo"
+                    class="brand-logo"
+                    title="Dvojklik pro administraci">
+            </div>
         </div>
 
         <?php if ($sublogoUrl): ?>
