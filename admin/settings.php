@@ -2,6 +2,7 @@
 // admin/settings.php – obecná nastavení aplikace (verze apod.)
 require_once __DIR__ . '/../includes/admin_auth.php';
 require_once __DIR__ . '/header.php';
+require_once __DIR__ . '/../includes/login_theme.php';
 
 requireAdminLogin();
 
@@ -14,6 +15,9 @@ $sublogoSettingKey = 'login_sublogo_path';
 $mycoachLogoSettingKey = 'mycoach_logo_path';
 $supportBankAccountKey = 'support_bank_account';
 $healthQuestionnaireAccessKey = 'athlete_health_questionnaire_enabled';
+$loginThemeSettingKey = 'login_theme_schedule';
+$loginThemeOptions = loginThemeOptions();
+unset($loginThemeOptions['default']);
 $logoUploadDir = __DIR__ . '/../uploads/logo';
 $logoBasePath = 'uploads/logo';
 
@@ -44,6 +48,17 @@ $currentSublogoPath = trim(getAppSetting($sublogoSettingKey, ''));
 $currentMyCoachLogoPath = trim(getAppSetting($mycoachLogoSettingKey, ''));
 $currentSupportBankAccount = trim(getAppSetting($supportBankAccountKey, ''));
 $currentHealthQuestionnaireAccessEnabled = trim(getAppSetting($healthQuestionnaireAccessKey, '1')) !== '0';
+$storedLoginThemeSchedule = json_decode(getAppSetting($loginThemeSettingKey, ''), true);
+$storedLoginThemeSchedule = is_array($storedLoginThemeSchedule) ? $storedLoginThemeSchedule : [];
+$currentLoginThemeSchedule = [];
+foreach ($loginThemeOptions as $themeValue => $_themeLabel) {
+    $period = $storedLoginThemeSchedule[$themeValue] ?? [];
+    $currentLoginThemeSchedule[$themeValue] = [
+        'enabled' => is_array($period) && !empty($period['enabled']),
+        'start' => is_array($period) ? formatLoginThemeAnnualDate((string)($period['start'] ?? '')) : '',
+        'end' => is_array($period) ? formatLoginThemeAnnualDate((string)($period['end'] ?? '')) : '',
+    ];
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
@@ -240,6 +255,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? 'Číslo účtu pro dobrovolné příspěvky bylo uloženo.'
                     : 'Číslo účtu pro dobrovolné příspěvky bylo vymazáno.';
             }
+        } elseif ($action === 'save_login_theme_schedule') {
+            $postedThemes = is_array($_POST['themes'] ?? null) ? $_POST['themes'] : [];
+            $newLoginThemeSchedule = [];
+            $enabledPeriods = [];
+
+            foreach ($loginThemeOptions as $themeValue => $themeLabel) {
+                $postedPeriod = is_array($postedThemes[$themeValue] ?? null) ? $postedThemes[$themeValue] : [];
+                $enabled = (string)($postedPeriod['enabled'] ?? '') === '1';
+                $startInput = trim((string)($postedPeriod['start'] ?? ''));
+                $endInput = trim((string)($postedPeriod['end'] ?? ''));
+                $start = normalizeLoginThemeAnnualDate($startInput);
+                $end = normalizeLoginThemeAnnualDate($endInput);
+
+                $currentLoginThemeSchedule[$themeValue] = [
+                    'enabled' => $enabled,
+                    'start' => $startInput,
+                    'end' => $endInput,
+                ];
+                $newLoginThemeSchedule[$themeValue] = [
+                    'enabled' => $enabled,
+                    'start' => $start ?? '',
+                    'end' => $end ?? '',
+                ];
+
+                if ($enabled && ($start === null || $end === null)) {
+                    $error = 'U motivu „' . $themeLabel . '“ zadejte platné datum začátku i konce ve formátu DD.MM.';
+                    break;
+                }
+
+                if ($enabled) {
+                    $enabledPeriods[$themeValue] = ['start' => $start, 'end' => $end];
+                }
+            }
+
+            if ($error === null) {
+                $enabledThemeValues = array_keys($enabledPeriods);
+                for ($i = 0; $i < count($enabledThemeValues); $i++) {
+                    for ($j = $i + 1; $j < count($enabledThemeValues); $j++) {
+                        $themeA = $enabledThemeValues[$i];
+                        $themeB = $enabledThemeValues[$j];
+                        if (loginThemeAnnualPeriodsOverlap(
+                            $enabledPeriods[$themeA]['start'],
+                            $enabledPeriods[$themeA]['end'],
+                            $enabledPeriods[$themeB]['start'],
+                            $enabledPeriods[$themeB]['end']
+                        )) {
+                            $error = 'Období motivů „' . $loginThemeOptions[$themeA] . '“ a „' . $loginThemeOptions[$themeB] . '“ se překrývají.';
+                            break 2;
+                        }
+                    }
+                }
+            }
+
+            if ($error === null) {
+                $pdo->prepare(
+                    'INSERT INTO app_settings (`key`, `value`) VALUES (?, ?)
+                     ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)'
+                )->execute([
+                    $loginThemeSettingKey,
+                    json_encode($newLoginThemeSchedule, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ]);
+                $success = 'Plán sezonních motivů byl uložen.';
+            }
         } elseif ($action === 'save_health_questionnaire_access') {
             $enabledValue = (string)($_POST['health_questionnaire_enabled'] ?? '0');
             $isEnabled = $enabledValue === '1';
@@ -422,6 +500,52 @@ renderAdminHeader('Nastavení aplikace');
         <a href="<?= BASE_URL ?>/admin/mycoach.php" class="btn fw-bold" style="background:#7c3aed;color:#fff;border:none">
             <i class="fas fa-arrow-right me-1"></i>Otevřít MyCoach administraci
         </a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mt-4" style="max-width:760px">
+    <div class="card-header fw-bold" style="background:#1e1e2e;color:#fff">
+        <i class="fas fa-palette me-2"></i>Sezonní obrázek přihlášení
+    </div>
+    <div class="card-body">
+        <p class="text-muted mb-3">Nastavte každoročně opakované období pro jednotlivé motivy. Během aktivního období se změní pouze horní obrázek přihlášení. Zadané dny jsou včetně začátku i konce; období může přecházet přes konec roku. Pokud není aktivní žádný motiv, zobrazí se výchozí obrázek.</p>
+        <form method="post">
+            <?= csrfField() ?>
+            <input type="hidden" name="action" value="save_login_theme_schedule">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Motiv</th>
+                            <th>Zapnout od</th>
+                            <th>Vypnout po</th>
+                            <th class="text-center">Aktivní</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($loginThemeOptions as $themeValue => $themeLabel): ?>
+                        <?php $period = $currentLoginThemeSchedule[$themeValue]; ?>
+                        <tr>
+                            <th scope="row"><?= h($themeLabel) ?></th>
+                            <td>
+                                <input type="text" inputmode="numeric" maxlength="6" pattern="\d{1,2}\.\d{1,2}\.?" placeholder="24.12." aria-label="<?= h($themeLabel) ?> – zapnout od" name="themes[<?= h($themeValue) ?>][start]" value="<?= h($period['start']) ?>" class="form-control">
+                            </td>
+                            <td>
+                                <input type="text" inputmode="numeric" maxlength="6" pattern="\d{1,2}\.\d{1,2}\.?" placeholder="02.01." aria-label="<?= h($themeLabel) ?> – vypnout po" name="themes[<?= h($themeValue) ?>][end]" value="<?= h($period['end']) ?>" class="form-control">
+                            </td>
+                            <td class="text-center">
+                                <input type="checkbox" class="form-check-input" name="themes[<?= h($themeValue) ?>][enabled]" value="1" aria-label="Aktivovat motiv <?= h($themeLabel) ?>" <?= $period['enabled'] ? 'checked' : '' ?>>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="form-text mb-3">Příklad: Vánoce od 24.12. do 02.01. Motiv se automaticky zapne i přes přelom roku. Překrývající se aktivní období nelze uložit.</div>
+            <button type="submit" class="btn fw-bold" style="background:#7c3aed;color:#fff;border:none">
+                <i class="fas fa-save me-1"></i>Uložit plán motivů
+            </button>
+        </form>
     </div>
 </div>
 

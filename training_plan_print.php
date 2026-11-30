@@ -214,20 +214,87 @@ function tpPrintRich(?string $html): string
     return $html;
 }
 
-function tpPrintExerciseParams(array $exercise): array
+function tpPrintCellValue(?string $value): string
 {
-    $params = [];
-    if (trim((string)($exercise['sets'] ?? '')) !== '')       $params['Série'] = $exercise['sets'];
-    if (trim((string)($exercise['reps'] ?? '')) !== '')       $params['Opakování'] = $exercise['reps'];
-    if (trim((string)($exercise['weight'] ?? '')) !== '')     $params['Váha'] = preg_match('/[a-zA-Z%]/', (string)$exercise['weight']) ? $exercise['weight'] : $exercise['weight'] . ' kg';
-    if (trim((string)($exercise['duration'] ?? '')) !== '')   $params['Délka'] = preg_match('/[a-zA-Z]/', (string)$exercise['duration']) ? $exercise['duration'] : $exercise['duration'] . ' s';
-    if (trim((string)($exercise['distance'] ?? '')) !== '')   $params['Vzdálenost'] = $exercise['distance'];
-    if (trim((string)($exercise['rest_pause'] ?? '')) !== '') $params['Pauza'] = $exercise['rest_pause'];
-    if (trim((string)($exercise['tempo'] ?? '')) !== '')      $params['Tempo'] = $exercise['tempo'];
-    if (trim((string)($exercise['rpe'] ?? '')) !== '')        $params['RPE'] = $exercise['rpe'];
+    $value = trim((string)$value);
 
-    return $params;
+    return $value === '' ? '–' : $value;
 }
+
+function tpPrintWeightValue(?string $weight): string
+{
+    $weight = trim((string)$weight);
+    if ($weight === '') {
+        return '–';
+    }
+
+    return preg_match('/[a-zA-Z%]/', $weight) ? $weight : $weight . ' kg';
+}
+
+/**
+ * Krátké doplňkové parametry cviku (mimo hlavní sloupce tabulky).
+ */
+function tpPrintExerciseExtras(array $exercise): array
+{
+    $extras = [];
+    if (trim((string)($exercise['duration'] ?? '')) !== '') {
+        $extras[] = 'Délka: ' . (preg_match('/[a-zA-Z]/', (string)$exercise['duration']) ? $exercise['duration'] : $exercise['duration'] . ' s');
+    }
+    if (trim((string)($exercise['distance'] ?? '')) !== '') {
+        $extras[] = 'Vzdálenost: ' . $exercise['distance'];
+    }
+    if (trim((string)($exercise['tempo'] ?? '')) !== '') {
+        $extras[] = 'Tempo: ' . $exercise['tempo'];
+    }
+    if (trim((string)($exercise['rpe'] ?? '')) !== '') {
+        $extras[] = 'RPE: ' . $exercise['rpe'];
+    }
+
+    return $extras;
+}
+
+// ------------------------------------------------------------
+// Závěrečná sekce "TECHNIKA PROVEDENÍ CVIKŮ":
+// dlouhé instrukce k provedení se sbírají z celého plánu,
+// řadí se podle tréninkových dnů a deduplikují podle cviku.
+// ------------------------------------------------------------
+$techniqueGroups = [];
+$techniqueSeen = [];
+$techniqueMultiWeek = count($tree) > 1;
+foreach ($tree as $techWeek) {
+    foreach ($techWeek['days'] as $techDay) {
+        if ((int)$techDay['is_rest'] === 1) {
+            continue;
+        }
+        $items = [];
+        foreach ($techDay['activities'] as $techActivity) {
+            foreach ($techActivity['exercises'] as $techExercise) {
+                $instruction = trim((string)($techExercise['description'] ?? ''));
+                if ($instruction === '') {
+                    continue;
+                }
+                $dedupeKey = mb_strtolower(trim((string)$techExercise['name'])) . '|' . md5($instruction);
+                if (isset($techniqueSeen[$dedupeKey])) {
+                    continue;
+                }
+                $techniqueSeen[$dedupeKey] = true;
+                $items[] = [
+                    'name' => (string)$techExercise['name'],
+                    'text' => $instruction,
+                ];
+            }
+        }
+        if ($items) {
+            $label = ($techniqueMultiWeek ? (int)$techWeek['position'] . '. týden · ' : '')
+                . (TRAINING_PLAN_DAY_NAMES[(int)$techDay['weekday']] ?? '');
+            if ((string)$techDay['date_label'] !== '') {
+                $label .= ' · ' . $techDay['date_label'];
+            }
+            $techniqueGroups[] = ['label' => $label, 'items' => $items];
+        }
+    }
+}
+unset($techniqueSeen, $techWeek, $techDay, $techActivity, $techExercise);
 
 $hasFinalSections = $supplements
     || trim((string)($plan['supplements_notice'] ?? '')) !== ''
@@ -247,12 +314,9 @@ if ($isPdfExport) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tréninkový plán – <?= h($plan['name']) ?></title>
 <style>
-    :root {
-        --tp-dark: #1d1d1f;
-        --tp-accent: #c9a227;
-        --tp-muted: #6c757d;
-        --tp-line: #d9d9d9;
-    }
+    /* Pozn.: PDF generuje dompdf – nepodporuje flexbox, grid ani var(),
+       proto je layout postaven na tabulkách a literálních barvách.
+       Barvy TrainerApp: tmavá #1d1d1f, zlatá #c9a227. */
     * { box-sizing: border-box; }
     html, body {
         margin: 0;
@@ -260,14 +324,14 @@ if ($isPdfExport) {
         background: #e8e8e8;
         font-family: 'DejaVu Sans', 'Segoe UI', Arial, sans-serif;
         color: #222;
-        font-size: 11pt;
-        line-height: 1.45;
+        font-size: 9pt;
+        line-height: 1.35;
     }
     .toolbar {
         position: sticky;
         top: 0;
         z-index: 50;
-        background: var(--tp-dark);
+        background: #1d1d1f;
         color: #fff;
         padding: 10px 18px;
         display: flex;
@@ -277,7 +341,7 @@ if ($isPdfExport) {
     }
     .toolbar .spacer { flex: 1; }
     .toolbar button, .toolbar a {
-        background: var(--tp-accent);
+        background: #c9a227;
         border: none;
         color: #1d1d1f;
         font-weight: 700;
@@ -290,127 +354,174 @@ if ($isPdfExport) {
     .toolbar a.secondary { background: transparent; color: #fff; border: 1px solid #777; }
     .sheet {
         width: 210mm;
-        min-height: 297mm;
         margin: 10mm auto;
         background: #fff;
         box-shadow: 0 2px 14px rgba(0,0,0,.25);
-        padding: 16mm 15mm;
+        padding: 11mm 12mm 14mm;
     }
 
-    /* ---------- Titulní strana ---------- */
-    .cover { display: flex; flex-direction: column; }
-    .cover-brand { display: flex; align-items: center; gap: 10px; }
-    .cover-brand img { width: 44px; height: 44px; border-radius: 10px; }
-    .cover-brand span { font-size: 13pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-    .cover-rule { height: 3px; background: var(--tp-accent); margin: 6mm 0 9mm; border: none; }
-    .cover h1 { font-size: 24pt; margin: 0 0 3mm; line-height: 1.2; color: var(--tp-dark); }
-    .cover .subtitle { font-size: 11pt; color: var(--tp-muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 7mm; }
-    .cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; margin-bottom: 7mm; }
-    .cover-grid .item .label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .08em; color: var(--tp-muted); margin-bottom: 1mm; }
-    .cover-grid .item .value { font-size: 12pt; font-weight: 600; }
-    .cover-goals { margin-bottom: 6mm; }
-    .cover-goals .goal {
+    table { border-collapse: collapse; }
+    .keep { page-break-inside: avoid; }
+
+    /* ---------- Hlavička dokumentu ---------- */
+    .doc-head { width: 100%; }
+    .doc-head td { vertical-align: middle; padding: 0; }
+    .doc-head .dh-logo { width: 11mm; }
+    .doc-head .dh-logo img { width: 9.5mm; height: 9.5mm; border-radius: 2mm; display: block; }
+    .doc-head .dh-brand { font-size: 12pt; font-weight: 700; letter-spacing: .14em; color: #1d1d1f; }
+    .doc-head .dh-brand span { display: block; font-size: 7pt; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; color: #6c757d; margin-top: .5mm; }
+    .doc-head .dh-right { text-align: right; font-size: 7.5pt; color: #6c757d; line-height: 1.45; }
+    .gold-rule { height: 1.2mm; background: #c9a227; margin: 2.5mm 0 3.5mm; font-size: 0; line-height: 0; }
+    h1.plan-title { font-size: 16.5pt; margin: 0 0 3mm; line-height: 1.15; color: #1d1d1f; }
+
+    .meta-bar { width: 100%; background: #f5f5f3; border: .5pt solid #dcdcdc; margin-bottom: 2.5mm; }
+    .meta-bar td { padding: 1.6mm 3mm; border-left: .5pt solid #dcdcdc; vertical-align: top; }
+    .meta-bar td:first-child { border-left: none; }
+    .meta-bar .label { font-size: 6.5pt; text-transform: uppercase; letter-spacing: .08em; color: #6c757d; }
+    .meta-bar .value { font-size: 9pt; font-weight: 700; color: #1d1d1f; margin-top: .4mm; }
+
+    .goals { margin: 0 0 2.5mm; }
+    .goals .goals-label { display: inline; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .08em; color: #6c757d; margin-right: 2mm; }
+    .goals .goal {
         display: inline-block;
-        border: 1.2pt solid var(--tp-accent);
+        border: .8pt solid #c9a227;
         border-radius: 999px;
-        padding: 1.2mm 4mm;
-        margin: 0 2mm 2mm 0;
-        font-size: 10pt;
-        font-weight: 600;
+        padding: .6mm 3mm;
+        margin: 0 1.5mm 1mm 0;
+        font-size: 7.5pt;
+        font-weight: 700;
+        color: #1d1d1f;
     }
-    .cover-intro { border-left: 3pt solid var(--tp-accent); padding-left: 5mm; }
-    .cover-intro h3 { margin: 0 0 2mm; font-size: 11pt; text-transform: uppercase; letter-spacing: .06em; }
-    .cover-footer { margin-top: 8mm; padding-top: 3mm; border-top: .6pt solid var(--tp-line); color: var(--tp-muted); font-size: 9pt; display: flex; justify-content: space-between; }
+    .intro {
+        border-left: 2.5pt solid #c9a227;
+        background: #faf9f5;
+        padding: 2mm 3mm;
+        margin-bottom: 3.5mm;
+        font-size: 8.5pt;
+    }
+    .intro .intro-title { font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #6c757d; margin-bottom: 1mm; }
 
     /* ---------- Týdny ---------- */
-    .week-header {
-        background: var(--tp-dark);
-        color: #fff;
-        padding: 2.5mm 4mm;
-        border-radius: 2mm;
-        margin-bottom: 2mm;
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
+    .week-head { width: 100%; background: #1d1d1f; margin: 3.5mm 0 1.6mm; border-left: 2.5mm solid #c9a227; }
+    .week-head td { padding: 1.8mm 3mm; color: #fff; }
+    .week-head .wh-title { font-size: 10.5pt; font-weight: 700; }
+    .week-head .wh-period { font-size: 8pt; font-weight: 400; color: #e2cf8f; }
+    .week-head .wh-right { text-align: right; font-size: 7pt; color: #bdbdbd; }
+    .week-note { font-style: italic; color: #6c757d; margin: 0 0 1.6mm; font-size: 7.5pt; }
+
+    /* ---------- Dny a cviky ---------- */
+    .day-t { width: 100%; margin-bottom: 1.8mm; border: .5pt solid #d5d5d5; }
+    .day-t .day-h td {
+        background: #ececea;
+        border-bottom: .8pt solid #c9a227;
+        padding: 1.3mm 2.5mm;
+        font-weight: 700;
+        font-size: 8.5pt;
+        color: #1d1d1f;
     }
-    .week-header h2 { margin: 0; font-size: 12pt; }
-    .week-header .plan-name { font-size: 9pt; color: #cfcfcf; }
-    .week-note { font-style: italic; color: var(--tp-muted); margin: 0 0 2mm; font-size: 9pt; }
-
-    .day { border: .6pt solid var(--tp-line); border-radius: 2mm; margin-bottom: 2mm; overflow: hidden; }
-    .day-header { background: #f2f2f2; padding: 1.5mm 3mm; font-weight: 700; font-size: 9.5pt; display: flex; justify-content: space-between; align-items: center; }
-    .day-body { padding: 1.5mm 3mm; }
-    .day.rest { background: #faf6ea; border-color: #e4d9b0; }
-    .day.rest .day-header { background: #efe6c8; color: #6b5b1e; }
-    .day .empty { color: #a0a0a0; font-size: 9.5pt; font-style: italic; }
-    .rest-label { font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #6b5b1e; font-size: 10pt; }
-    .rest-note { color: #6b5b1e; font-size: 10pt; margin-top: 1mm; }
-
-    .activity { margin-bottom: 2mm; }
-    .activity:last-child { margin-bottom: 0; }
-    .activity-header { border-bottom: 1pt solid var(--tp-accent); padding-bottom: .5mm; margin-bottom: 1mm; }
-    .activity-header .name { font-weight: 700; font-size: 9.5pt; }
-    .activity-header .meta { color: var(--tp-muted); font-size: 8pt; }
-    .activity .description { font-size: 9pt; margin-bottom: 1mm; }
-    .activity .note { font-size: 8.5pt; font-style: italic; color: var(--tp-muted); margin-top: 1mm; }
-
-    .exercise { display: flex; gap: 3mm; padding: 1mm 0; border-bottom: .4pt dotted var(--tp-line); break-inside: avoid; }
-    .exercise:last-child { border-bottom: none; }
-    .exercise img { width: 16mm; height: 16mm; object-fit: cover; border-radius: 1mm; border: .5pt solid var(--tp-line); flex-shrink: 0; }
-    .exercise .content { flex: 1; }
-    .exercise .name { font-weight: 600; font-size: 9pt; }
-    .exercise .desc { font-size: 8pt; color: #444; margin-top: .5mm; white-space: pre-line; }
-    .exercise .params { margin-top: .5mm; }
-    .exercise .params span {
-        display: inline-block;
-        border: .5pt solid #bbb;
-        border-radius: 1mm;
-        padding: .3mm 1.5mm;
-        margin: 0 1mm .5mm 0;
-        font-size: 7.5pt;
+    .day-t .day-h .dh-flag { text-align: right; font-size: 7pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #8a7417; }
+    .day-t .cols th {
+        background: #fafaf8;
+        border-bottom: .5pt solid #d5d5d5;
+        padding: .8mm 1.5mm;
+        font-size: 6.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        color: #6c757d;
+        text-align: center;
     }
-    .exercise .params span b { font-weight: 700; }
-    .exercise .note { font-size: 8pt; font-style: italic; color: var(--tp-muted); margin-top: .5mm; }
+    .day-t .cols th.cvik { text-align: left; padding-left: 2.5mm; }
+    .day-t .col-num { width: 13mm; }
+    .day-t .col-val { width: 19mm; }
+    .day-t td.c { text-align: center; font-size: 8.5pt; padding: 1mm 1mm; border-bottom: .4pt solid #e3e3e3; border-left: .4pt dotted #e0e0e0; font-weight: 700; color: #1d1d1f; }
+    .day-t tr.ex td { border-bottom: .4pt solid #e3e3e3; }
+    .day-t tr.ex:last-child td { border-bottom: none; }
+    .day-t td.exc { padding: .8mm 1.5mm .8mm 2.5mm; border-bottom: .4pt solid #e3e3e3; }
+    .exn { width: 100%; }
+    .exn td { padding: 0; vertical-align: middle; }
+    .exn .img-cell { width: 12mm; padding-right: 1.8mm; }
+    .exn img { width: 10.5mm; height: 10.5mm; object-fit: cover; border-radius: 1mm; border: .4pt solid #d5d5d5; display: block; }
+    .exn .n { font-weight: 700; font-size: 8.5pt; color: #1d1d1f; }
+    .exn .n .num { color: #c9a227; font-weight: 700; }
+    .exn .extra { font-size: 7pt; color: #6c757d; margin-top: .4mm; }
+    .exn .xnote { font-size: 7pt; font-style: italic; color: #8a7417; margin-top: .3mm; }
+
+    .act td {
+        background: #f7f3e6;
+        border-bottom: .5pt solid #e4d9b0;
+        padding: 1mm 2.5mm;
+        font-size: 8pt;
+        color: #1d1d1f;
+    }
+    .act .a-name { font-weight: 700; }
+    .act .a-meta { color: #8a7417; font-size: 7pt; }
+    .act .a-desc { font-size: 7.5pt; color: #555; margin-top: .4mm; }
+    .act .a-note { font-size: 7pt; font-style: italic; color: #8a7417; margin-top: .3mm; }
+
+    .day-t.rest-t { border-color: #e4d9b0; margin-bottom: 1.8mm; }
+    .day-t.rest-t td { background: #faf6ea; padding: 1.3mm 2.5mm; font-size: 8.5pt; }
+    .day-t.rest-t .r-day { font-weight: 700; color: #1d1d1f; }
+    .day-t.rest-t .r-flag { text-align: right; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #8a7417; font-size: 7.5pt; }
+    .day-t.rest-t .r-note { font-size: 7.5pt; color: #6b5b1e; border-top: .4pt solid #eee3bd; }
+    .empty-note { font-size: 7.5pt; font-style: italic; color: #a0a0a0; padding: 1mm 2.5mm; }
+
+    /* ---------- Technika provedení cviků ---------- */
+    h2.tech-title {
+        font-size: 12.5pt;
+        color: #1d1d1f;
+        border-bottom: 1.2pt solid #c9a227;
+        padding-bottom: 1mm;
+        margin: 5mm 0 1.5mm;
+        letter-spacing: .04em;
+    }
+    .tech-lead { font-size: 7.5pt; color: #6c757d; margin: 0 0 2.5mm; }
+    .tech-day {
+        background: #ececea;
+        border-left: 2mm solid #c9a227;
+        padding: 1.2mm 2.5mm;
+        font-size: 8.5pt;
+        font-weight: 700;
+        color: #1d1d1f;
+        margin: 2.5mm 0 1.2mm;
+    }
+    .tech-item { page-break-inside: avoid; margin: 0 0 1.8mm; padding-left: 2.5mm; }
+    .tech-item .ti-name { font-weight: 700; font-size: 8.5pt; color: #1d1d1f; }
+    .tech-item .ti-text { font-size: 8pt; color: #333; margin-top: .4mm; white-space: pre-line; }
 
     /* ---------- Závěrečné sekce ---------- */
     .final h2 {
-        font-size: 14pt;
-        border-bottom: 1.5pt solid var(--tp-accent);
-        padding-bottom: 1mm;
-        margin: 4mm 0 2mm;
+        font-size: 11pt;
+        color: #1d1d1f;
+        border-bottom: 1pt solid #c9a227;
+        padding-bottom: .8mm;
+        margin: 4mm 0 1.5mm;
     }
-    .final h2:first-child { margin-top: 0; }
-    .final .section { margin-bottom: 3mm; }
-    table.supplements { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
-    table.supplements th, table.supplements td { border: .5pt solid var(--tp-line); padding: 2mm 2.5mm; text-align: left; vertical-align: top; }
-    table.supplements th { background: #f2f2f2; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; }
-    .notice { background: #faf6ea; border: .6pt solid #e4d9b0; border-radius: 2mm; padding: 3mm 4mm; font-size: 9.5pt; margin-top: 3mm; }
-    .signature { margin-top: 10mm; display: flex; justify-content: space-between; align-items: flex-end; }
-    .signature .sig-block { white-space: pre-line; font-size: 10.5pt; }
-    .signature .sig-line { border-top: .6pt solid #555; padding-top: 1.5mm; min-width: 55mm; text-align: center; font-size: 9pt; color: var(--tp-muted); }
-    .doc-footer { margin-top: 8mm; padding-top: 3mm; border-top: .6pt solid var(--tp-line); color: var(--tp-muted); font-size: 8.5pt; display: flex; justify-content: space-between; }
+    .final .section { margin-bottom: 2.5mm; font-size: 8.5pt; }
+    table.supplements { width: 100%; font-size: 8pt; }
+    table.supplements th, table.supplements td { border: .4pt solid #d5d5d5; padding: 1.2mm 2mm; text-align: left; vertical-align: top; }
+    table.supplements th { background: #ececea; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .05em; color: #555; }
+    .notice { background: #faf6ea; border: .5pt solid #e4d9b0; padding: 2mm 3mm; font-size: 8pt; margin: 0 0 2.5mm; }
+    .signature { width: 100%; margin-top: 7mm; page-break-inside: avoid; }
+    .signature td { vertical-align: bottom; padding: 0; }
+    .signature .sig-block { font-size: 9pt; }
+    .signature .sig-line { border-top: .6pt solid #555; padding-top: 1.2mm; width: 55mm; text-align: center; font-size: 7.5pt; color: #6c757d; }
 
-    @page { size: A4; margin: 12mm; }
+    .doc-footer { margin-top: 6mm; padding-top: 2mm; border-top: .5pt solid #dcdcdc; color: #6c757d; font-size: 7.5pt; }
+    .doc-footer table { width: 100%; }
+    .doc-footer td { padding: 0; }
+    .doc-footer .right { text-align: right; }
+
+    @page { size: A4; margin: 11mm 11mm 15mm; }
     @media print {
         html, body { background: #fff; }
         .toolbar { display: none !important; }
         .sheet {
             width: auto;
-            min-height: 0;
             margin: 0;
             box-shadow: none;
-            padding: 0 3mm 4mm;
+            padding: 0;
         }
-        .sheet.cover-sheet {
-            padding: 10mm 15mm;
-            page-break-after: always;
-            break-after: page;
-        }
-        .cover { min-height: 0; }
-        .sheet.week, .sheet.final { page-break-before: auto; break-before: auto; }
-        .week-header { page-break-after: avoid; break-after: avoid-page; }
-        .day-header { page-break-after: avoid; break-after: avoid-page; }
-        .final .section { page-break-inside: auto; break-inside: auto; }
         a { color: inherit; text-decoration: none; }
     }
 </style>
@@ -429,183 +540,237 @@ if ($isPdfExport) {
     <button type="button" onclick="window.print()">🖨 Tisk</button>
 </div>
 
-<!-- ==================== TITULNÍ STRANA ==================== -->
-<div class="sheet cover-sheet">
-    <div class="cover">
-        <div class="cover-brand">
-            <img src="<?= h($isPdfExport ? tpPrintLocalLogo() : BASE_URL . '/assets/pwa/icon-192.png') ?>" alt="TrainerApp">
-            <span>TrainerApp</span>
-        </div>
-        <hr class="cover-rule">
-        <div class="subtitle">Individuální tréninkový plán</div>
-        <h1><?= h($plan['name']) ?></h1>
+<!-- ==================== KOMPAKTNÍ HLAVIČKA DOKUMENTU ==================== -->
+<div class="sheet">
 
-        <div class="cover-grid">
-            <?php if ($athleteName !== ''): ?>
-                <div class="item">
-                    <div class="label">Sportovec</div>
-                    <div class="value"><?= h($athleteName) ?></div>
-                </div>
-            <?php endif; ?>
-            <div class="item">
-                <div class="label">Trenér</div>
-                <div class="value"><?= h($coachDisplayName) ?></div>
-            </div>
-            <?php if ($plan['valid_from'] || $plan['valid_to']): ?>
-                <div class="item">
-                    <div class="label">Platnost plánu</div>
-                    <div class="value">
-                        <?= $plan['valid_from'] ? h(date('j. n. Y', strtotime($plan['valid_from']))) : '…' ?>
-                        –
-                        <?= $plan['valid_to'] ? h(date('j. n. Y', strtotime($plan['valid_to']))) : '…' ?>
-                    </div>
-                </div>
-            <?php endif; ?>
-            <?php if (trim((string)($plan['athlete_email'] ?? '')) !== '' || trim((string)($plan['athlete_phone'] ?? '')) !== ''): ?>
-                <div class="item">
-                    <div class="label">Kontakt sportovce</div>
-                    <div class="value" style="font-size:10.5pt">
-                        <?= h(implode(' · ', array_filter([trim((string)($plan['athlete_email'] ?? '')), trim((string)($plan['athlete_phone'] ?? ''))]))) ?>
-                    </div>
-                </div>
-            <?php endif; ?>
-            <?php if ($plan['athlete_weight_kg'] !== null): ?>
-                <div class="item">
-                    <div class="label">Aktuální hmotnost</div>
-                    <div class="value"><?= h(rtrim(rtrim(number_format((float)$plan['athlete_weight_kg'], 1, ',', ' '), '0'), ',')) ?> kg</div>
-                </div>
-            <?php endif; ?>
-            <div class="item">
-                <div class="label">Rozsah plánu</div>
-                <div class="value"><?= count($tree) ?> týdnů</div>
-            </div>
-        </div>
+<table class="doc-head">
+    <tr>
+        <td class="dh-logo"><img src="<?= h($isPdfExport ? tpPrintLocalLogo() : BASE_URL . '/assets/pwa/icon-192.png') ?>" alt="TrainerApp"></td>
+        <td class="dh-brand">TRAINERAPP<span>Individuální tréninkový plán</span></td>
+        <td class="dh-right">
+            Vypracoval: <strong><?= h($coachDisplayName) ?></strong><br>
+            Dokument vytvořen <?= h(date('j. n. Y')) ?>
+        </td>
+    </tr>
+</table>
+<div class="gold-rule"></div>
+<h1 class="plan-title"><?= h($plan['name']) ?></h1>
 
-        <?php if ($goalNames): ?>
-            <div class="cover-goals">
-                <div class="label" style="font-size:8.5pt;text-transform:uppercase;letter-spacing:.08em;color:var(--tp-muted);margin-bottom:2mm">Cíle tréninkového plánu</div>
-                <?php foreach ($goalNames as $goalName): ?>
-                    <span class="goal"><?= h($goalName) ?></span>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
+<?php
+$metaItems = [];
+if ($athleteName !== '') {
+    $metaItems[] = ['Sportovec', $athleteName];
+}
+$metaItems[] = ['Trenér', $coachDisplayName];
+if ($plan['valid_from'] || $plan['valid_to']) {
+    $metaItems[] = [
+        'Platnost plánu',
+        ($plan['valid_from'] ? date('j. n. Y', strtotime($plan['valid_from'])) : '…')
+            . ' – '
+            . ($plan['valid_to'] ? date('j. n. Y', strtotime($plan['valid_to'])) : '…'),
+    ];
+}
+$metaItems[] = ['Rozsah plánu', count($tree) . ' ' . (count($tree) === 1 ? 'týden' : (count($tree) < 5 ? 'týdny' : 'týdnů'))];
+if ($plan['athlete_weight_kg'] !== null) {
+    $metaItems[] = ['Aktuální hmotnost', rtrim(rtrim(number_format((float)$plan['athlete_weight_kg'], 1, ',', ' '), '0'), ',') . ' kg'];
+}
+$athleteContact = implode(' · ', array_filter([trim((string)($plan['athlete_email'] ?? '')), trim((string)($plan['athlete_phone'] ?? ''))]));
+if ($athleteContact !== '') {
+    $metaItems[] = ['Kontakt sportovce', $athleteContact];
+}
+?>
+<?php foreach (array_chunk($metaItems, 4) as $metaRow): ?>
+    <table class="meta-bar">
+        <tr>
+            <?php $metaWidth = (int)floor(100 / count($metaRow)); ?>
+            <?php foreach ($metaRow as $metaItem): ?>
+                <td style="width:<?= $metaWidth ?>%">
+                    <div class="label"><?= h($metaItem[0]) ?></div>
+                    <div class="value"><?= h($metaItem[1]) ?></div>
+                </td>
+            <?php endforeach; ?>
+        </tr>
+    </table>
+<?php endforeach; ?>
 
-        <?php $intro = tpPrintRich($plan['description'] ?? ''); ?>
-        <?php if ($intro !== ''): ?>
-            <div class="cover-intro">
-                <h3>Slovo trenéra</h3>
-                <div><?= $intro ?></div>
-            </div>
-        <?php endif; ?>
-
-        <div class="cover-footer">
-            <span>Vypracoval: <?= h($coachDisplayName) ?></span>
-            <span>Dokument vytvořen <?= h(date('j. n. Y')) ?></span>
-        </div>
+<?php if ($goalNames): ?>
+    <div class="goals">
+        <span class="goals-label">Cíle plánu:</span>
+        <?php foreach ($goalNames as $goalName): ?>
+            <span class="goal"><?= h($goalName) ?></span>
+        <?php endforeach; ?>
     </div>
-</div>
+<?php endif; ?>
+
+<?php $intro = tpPrintRich($plan['description'] ?? ''); ?>
+<?php if ($intro !== ''): ?>
+    <div class="intro">
+        <div class="intro-title">Slovo trenéra</div>
+        <div><?= $intro ?></div>
+    </div>
+<?php endif; ?>
 
 <!-- ==================== TÝDNY ==================== -->
 <?php foreach ($tree as $week): ?>
-    <div class="sheet week">
-        <div class="week-header">
-            <h2>
-                <?= (int)$week['position'] ?>. týden
-                <?php if ($week['period_label'] !== ''): ?><span> · <?= h($week['period_label']) ?></span><?php endif; ?>
-            </h2>
-            <span class="plan-name"><?= h($plan['name']) ?><?= $athleteName !== '' ? ' · ' . h($athleteName) : '' ?></span>
-        </div>
-        <?php if (trim((string)($week['note'] ?? '')) !== ''): ?>
-            <p class="week-note"><?= h($week['note']) ?></p>
+    <?php
+    // Odhad výšky prvního dne (počet řádků) kvůli držení hlavičky týdne u obsahu.
+    $firstDay = $week['days'][0] ?? null;
+    $firstDayRows = 0;
+    if ($firstDay !== null && (int)$firstDay['is_rest'] !== 1) {
+        foreach ($firstDay['activities'] as $fdActivity) {
+            $firstDayRows += 1 + count($fdActivity['exercises']);
+        }
+    }
+    $keepWeekHeadWithFirstDay = $firstDay !== null && ((int)$firstDay['is_rest'] === 1 || $firstDayRows <= 5);
+    ?>
+    <?php if ($keepWeekHeadWithFirstDay): ?><div class="keep"><?php endif; ?>
+    <table class="week-head">
+        <tr>
+            <td>
+                <span class="wh-title"><?= (int)$week['position'] ?>. týden</span>
+                <?php if ($week['period_label'] !== ''): ?><span class="wh-period"> · <?= h($week['period_label']) ?></span><?php endif; ?>
+            </td>
+            <td class="wh-right"><?= h($plan['name']) ?><?= $athleteName !== '' ? ' · ' . h($athleteName) : '' ?></td>
+        </tr>
+    </table>
+    <?php if (trim((string)($week['note'] ?? '')) !== ''): ?>
+        <p class="week-note"><?= h($week['note']) ?></p>
+    <?php endif; ?>
+
+    <?php foreach ($week['days'] as $dayIndex => $day): ?>
+        <?php $dayTitle = (TRAINING_PLAN_DAY_NAMES[(int)$day['weekday']] ?? '')
+            . ($day['date_label'] !== '' ? ' · ' . $day['date_label'] : '')
+            . ($day['in_period'] === false ? ' (mimo platnost)' : ''); ?>
+
+        <?php if ((int)$day['is_rest'] === 1): ?>
+            <table class="day-t rest-t keep">
+                <tr>
+                    <td class="r-day" style="width:60%"><?= h($dayTitle) ?></td>
+                    <td class="r-flag">Odpočinek</td>
+                </tr>
+                <?php if (trim((string)($day['rest_note'] ?? '')) !== ''): ?>
+                    <tr><td class="r-note" colspan="2"><?= nl2br(h($day['rest_note'])) ?></td></tr>
+                <?php endif; ?>
+            </table>
+        <?php else: ?>
+            <?php
+            $dayRows = 0;
+            foreach ($day['activities'] as $dayActivity) {
+                $dayRows += 1 + count($dayActivity['exercises']);
+            }
+            // Krátké dny držet vcelku, dlouhé nechat plynule zalomit (hlavička tabulky se opakuje).
+            $keepDayTogether = $dayRows <= 5;
+            ?>
+            <table class="day-t<?= $keepDayTogether ? ' keep' : '' ?>">
+                <colgroup>
+                    <col>
+                    <col class="col-num">
+                    <col class="col-val">
+                    <col class="col-val">
+                    <col class="col-num">
+                </colgroup>
+                <thead>
+                    <tr class="day-h">
+                        <td colspan="3"><?= h($dayTitle) ?></td>
+                        <td colspan="2" class="dh-flag"><?= (int)$week['position'] ?>. týden</td>
+                    </tr>
+                    <tr class="cols">
+                        <th class="cvik">Cvik</th>
+                        <th>Série</th>
+                        <th>Opakování</th>
+                        <th>Váha</th>
+                        <th>Pauza</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php if (empty($day['activities'])): ?>
+                    <tr><td colspan="5" class="empty-note">Bez naplánované aktivity</td></tr>
+                <?php endif; ?>
+                <?php $exerciseNo = 0; ?>
+                <?php foreach ($day['activities'] as $activity): ?>
+                    <?php
+                    $activityMeta = array_filter([
+                        $activity['activity_type_name'] ?? null,
+                        trim((string)($activity['duration'] ?? '')) !== '' ? $activity['duration'] : null,
+                        trim((string)($activity['intensity'] ?? '')) !== '' ? 'intenzita: ' . $activity['intensity'] : null,
+                    ]);
+                    ?>
+                    <tr class="act">
+                        <td colspan="5">
+                            <span class="a-name"><?= h($activity['name']) ?></span>
+                            <?php if ($activityMeta): ?>
+                                <span class="a-meta"> · <?= h(implode(' · ', $activityMeta)) ?></span>
+                            <?php endif; ?>
+                            <?php if (trim((string)($activity['description'] ?? '')) !== ''): ?>
+                                <div class="a-desc"><?= nl2br(h($activity['description'])) ?></div>
+                            <?php endif; ?>
+                            <?php if (trim((string)($activity['note'] ?? '')) !== ''): ?>
+                                <div class="a-note">Poznámka trenéra: <?= h($activity['note']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php foreach ($activity['exercises'] as $exercise): ?>
+                        <?php
+                        $exerciseNo++;
+                        $exercisePhoto = tpPrintPhotoUrl($exercise['photo_path'] ?? null, $imageBaseUrl, $uploadedExerciseImageBaseUrl);
+                        $exerciseExtras = tpPrintExerciseExtras($exercise);
+                        ?>
+                        <tr class="ex keep">
+                            <td class="exc">
+                                <table class="exn">
+                                    <tr>
+                                        <?php if ($exercisePhoto !== ''): ?>
+                                            <td class="img-cell"><img src="<?= h($exercisePhoto) ?>" alt=""></td>
+                                        <?php endif; ?>
+                                        <td>
+                                            <div class="n"><span class="num"><?= $exerciseNo ?>.</span> <?= h($exercise['name']) ?></div>
+                                            <?php if ($exerciseExtras): ?>
+                                                <div class="extra"><?= h(implode(' · ', $exerciseExtras)) ?></div>
+                                            <?php endif; ?>
+                                            <?php if (trim((string)($exercise['note'] ?? '')) !== ''): ?>
+                                                <div class="xnote"><?= h($exercise['note']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                            <td class="c"><?= h(tpPrintCellValue($exercise['sets'] ?? null)) ?></td>
+                            <td class="c"><?= h(tpPrintCellValue($exercise['reps'] ?? null)) ?></td>
+                            <td class="c"><?= h(tpPrintWeightValue($exercise['weight'] ?? null)) ?></td>
+                            <td class="c"><?= h(tpPrintCellValue($exercise['rest_pause'] ?? null)) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
         <?php endif; ?>
 
-        <?php foreach ($week['days'] as $day): ?>
-            <div class="day<?= (int)$day['is_rest'] === 1 ? ' rest' : '' ?>">
-                <div class="day-header">
-                    <span>
-                        <?= h(TRAINING_PLAN_DAY_NAMES[(int)$day['weekday']] ?? '') ?>
-                        <?php if ($day['date_label'] !== ''): ?> · <?= h($day['date_label']) ?><?php endif; ?>
-                        <?php if ($day['in_period'] === false): ?> (mimo platnost)<?php endif; ?>
-                    </span>
-                    <?php if ((int)$day['is_rest'] === 1): ?>
-                        <span class="rest-label">Odpočinek</span>
-                    <?php endif; ?>
-                </div>
-                <div class="day-body">
-                    <?php if ((int)$day['is_rest'] === 1): ?>
-                        <?php if (trim((string)($day['rest_note'] ?? '')) !== ''): ?>
-                            <div class="rest-note"><?= nl2br(h($day['rest_note'])) ?></div>
-                        <?php else: ?>
-                            <div class="rest-note">Den věnovaný regeneraci a odpočinku.</div>
-                        <?php endif; ?>
-                    <?php elseif (empty($day['activities'])): ?>
-                        <div class="empty">Bez naplánované aktivity</div>
-                    <?php endif; ?>
-
-                    <?php foreach ($day['activities'] as $activity): ?>
-                        <div class="activity">
-                            <div class="activity-header">
-                                <span class="name"><?= h($activity['name']) ?></span>
-                                <?php
-                                $activityMeta = array_filter([
-                                    $activity['activity_type_name'] ?? null,
-                                    trim((string)($activity['duration'] ?? '')) !== '' ? $activity['duration'] : null,
-                                    trim((string)($activity['intensity'] ?? '')) !== '' ? 'intenzita: ' . $activity['intensity'] : null,
-                                ]);
-                                ?>
-                                <?php if ($activityMeta): ?>
-                                    <span class="meta"> · <?= h(implode(' · ', $activityMeta)) ?></span>
-                                <?php endif; ?>
-                            </div>
-                            <?php if (trim((string)($activity['description'] ?? '')) !== ''): ?>
-                                <div class="description"><?= nl2br(h($activity['description'])) ?></div>
-                            <?php endif; ?>
-
-                            <?php foreach ($activity['exercises'] as $exercise): ?>
-                                <div class="exercise">
-                                    <?php $exercisePhoto = tpPrintPhotoUrl($exercise['photo_path'] ?? null, $imageBaseUrl, $uploadedExerciseImageBaseUrl); ?>
-                                    <?php if ($exercisePhoto !== ''): ?>
-                                        <img src="<?= h($exercisePhoto) ?>" alt="">
-                                    <?php endif; ?>
-                                    <div class="content">
-                                        <div class="name"><?= h($exercise['name']) ?></div>
-                                        <?php if (trim((string)($exercise['description'] ?? '')) !== ''): ?>
-                                            <div class="desc"><?= h($exercise['description']) ?></div>
-                                        <?php endif; ?>
-                                        <?php $exerciseParams = tpPrintExerciseParams($exercise); ?>
-                                        <?php if ($exerciseParams): ?>
-                                            <div class="params">
-                                                <?php foreach ($exerciseParams as $label => $value): ?>
-                                                    <span><b><?= h($label) ?>:</b> <?= h((string)$value) ?></span>
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endif; ?>
-                                        <?php if (trim((string)($exercise['note'] ?? '')) !== ''): ?>
-                                            <div class="note"><?= h($exercise['note']) ?></div>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-
-                            <?php if (trim((string)($activity['note'] ?? '')) !== ''): ?>
-                                <div class="note">Poznámka trenéra: <?= h($activity['note']) ?></div>
-                            <?php endif; ?>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </div>
-        <?php endforeach; ?>
-
-        <div class="doc-footer">
-            <span><?= h($plan['name']) ?></span>
-            <span><?= (int)$week['position'] ?>. týden · TrainerApp</span>
-        </div>
-    </div>
+        <?php if ($keepWeekHeadWithFirstDay && $dayIndex === 0): ?></div><?php endif; ?>
+    <?php endforeach; ?>
+    <?php if ($keepWeekHeadWithFirstDay && empty($week['days'])): ?></div><?php endif; ?>
 <?php endforeach; ?>
+
+<!-- ==================== TECHNIKA PROVEDENÍ CVIKŮ ==================== -->
+<?php if ($techniqueGroups): ?>
+    <div class="keep">
+        <h2 class="tech-title">TECHNIKA PROVEDENÍ CVIKŮ</h2>
+        <p class="tech-lead">Podrobné instrukce k provedení jednotlivých cviků. Cviky jsou řazeny podle tréninkových dnů; opakující se cviky jsou uvedeny pouze u prvního výskytu.</p>
+    </div>
+    <?php foreach ($techniqueGroups as $techniqueGroup): ?>
+        <?php foreach ($techniqueGroup['items'] as $itemIndex => $techniqueItem): ?>
+            <?php if ($itemIndex === 0): ?><div class="keep"><div class="tech-day"><?= h($techniqueGroup['label']) ?></div><?php endif; ?>
+            <div class="tech-item">
+                <div class="ti-name"><?= h($techniqueItem['name']) ?></div>
+                <div class="ti-text"><?= h($techniqueItem['text']) ?></div>
+            </div>
+            <?php if ($itemIndex === 0): ?></div><?php endif; ?>
+        <?php endforeach; ?>
+    <?php endforeach; ?>
+<?php endif; ?>
 
 <!-- ==================== ZÁVĚREČNÉ SEKCE ==================== -->
 <?php if ($hasFinalSections): ?>
-    <div class="sheet final">
+    <div class="final">
         <?php if ($supplements): ?>
             <div class="section">
                 <h2>Doporučená suplementace</h2>
@@ -663,17 +828,27 @@ if ($isPdfExport) {
             <div class="section"><h2>Závěrečné hodnocení a motivace</h2><div><?= $finalText ?></div></div>
         <?php endif; ?>
 
-        <div class="signature">
-            <div class="sig-block"><?= nl2br(h($signature)) ?></div>
-            <div class="sig-line">podpis trenéra</div>
-        </div>
-
-        <div class="doc-footer">
-            <span><?= h($plan['name']) ?></span>
-            <span>Dokument vytvořen <?= h(date('j. n. Y')) ?> · TrainerApp</span>
-        </div>
+        <table class="signature">
+            <tr>
+                <td class="sig-block"><?= nl2br(h($signature)) ?></td>
+                <td style="text-align:right"><div class="sig-line" style="display:inline-block">podpis trenéra</div></td>
+            </tr>
+        </table>
     </div>
 <?php endif; ?>
+
+<?php if (!$isPdfExport): // v PDF patičku kreslí dompdf na každé straně (page_text) ?>
+<div class="doc-footer">
+    <table>
+        <tr>
+            <td><?= h($plan['name']) ?><?= $athleteName !== '' ? ' · ' . h($athleteName) : '' ?></td>
+            <td class="right">TrainerApp · dokument vytvořen <?= h(date('j. n. Y')) ?></td>
+        </tr>
+    </table>
+</div>
+<?php endif; ?>
+
+</div><!-- /.sheet -->
 
 </body>
 </html>
@@ -705,13 +880,22 @@ if ($isPdfExport) {
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->loadHtml($html, 'UTF-8');
         $dompdf->render();
+        $footerFont = $dompdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
         $dompdf->getCanvas()->page_text(
-            470,
-            824,
+            31,
+            818,
+            'TrainerApp · ' . mb_substr((string)$plan['name'], 0, 60),
+            $footerFont,
+            7.5,
+            [0.42, 0.42, 0.42]
+        );
+        $dompdf->getCanvas()->page_text(
+            489,
+            818,
             'Strana {PAGE_NUM} / {PAGE_COUNT}',
-            $dompdf->getFontMetrics()->getFont('DejaVu Sans', 'normal'),
-            8,
-            [0.35, 0.35, 0.35]
+            $footerFont,
+            7.5,
+            [0.42, 0.42, 0.42]
         );
 
         $safeName = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string)$plan['name']);
