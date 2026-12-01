@@ -1,0 +1,1398 @@
+/* ================================================================
+   TRAINERAPP SUPERADMINISTRACE – designový systém
+   ----------------------------------------------------------------
+   Všechny selektory jsou izolované pod body.admin-layout, aby se
+   styly nikdy nepropsaly do trenérského či sportovcovského rozhraní.
+   Načítá se v admin/header.php až PO globálním style.css.
+   ================================================================ */
+
+body.admin-layout {
+	/* ---- Barevné tokeny ---- */
+	--adm-dark: #17212F;
+	--adm-darker: #111827;
+	--adm-bg: #F5F7FA;
+	--adm-surface: #FFFFFF;
+	--adm-text: #1F2937;
+	--adm-muted: #64748B;
+	--adm-border: #E2E8F0;
+	--adm-accent: #0F9F8F;
+	--adm-accent-dark: #0C8679;
+	--adm-accent-soft: #E6F5F2;
+	--adm-danger: #D14343;
+	--adm-danger-soft: #FBECEC;
+	--adm-warning: #D97706;
+	--adm-warning-soft: #FCF2E4;
+	--adm-success: #1A8754;
+
+	/* ---- Sidebar – odstíny na tmavém podkladu ---- */
+	--adm-side-text: #9AA7B8;
+	--adm-side-icon: #6E7E92;
+	--adm-side-hover: rgba(255, 255, 255, 0.055);
+	--adm-side-active: rgba(15, 159, 143, 0.16);
+
+	/* ---- Rozměry ---- */
+	--adm-sidebar-w: 250px;
+	--adm-sidebar-w-min: 64px;
+	--adm-topbar-h: 56px;
+	--adm-radius: 10px;
+	--adm-radius-sm: 8px;
+
+	/* ---- Stíny ---- */
+	--adm-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+	--adm-shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.07), 0 1px 2px rgba(16, 24, 40, 0.05);
+	--adm-shadow-md: 0 6px 18px rgba(16, 24, 40, 0.1);
+
+	background: var(--adm-bg);
+	color: var(--adm-text);
+	font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+	font-size: 0.9rem;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* ================================================================
+   ZÁKLADNÍ LAYOUT (sidebar + hlavní sloupec)
+   ================================================================ */
+
+body.admin-layout .admin-shell {
+	display: flex;
+	min-height: 100vh;
+	min-height: 100dvh;
+}
+
+body.admin-layout .admin-main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+body.admin-layout .admin-content {
+	flex: 1 1 auto;
+	width: 100%;
+	max-width: 1480px;
+	margin: 0 auto;
+	padding: 1.25rem 1.5rem 3rem;
+}
+
+/* ================================================================
+   SIDEBAR
+   ================================================================ */
+
+body.admin-layout .admin-sidebar {
+	position: sticky;
+	top: 0;
+	flex: 0 0 var(--adm-sidebar-w);
+	width: var(--adm-sidebar-w);
+	height: 100vh;
+	height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	background: var(--adm-dark);
+	border-right: 1px solid rgba(255, 255, 255, 0.06);
+	z-index: 1040;
+	transition: flex-basis 0.2s ease, width 0.2s ease;
+}
+
+/* --- Brand --- */
+body.admin-layout .admin-sidebar-brand {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	min-height: var(--adm-topbar-h);
+	padding: 0 0.9rem;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+	text-decoration: none;
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-brand-logo {
+	width: 32px;
+	height: 32px;
+	border-radius: 8px;
+	background: var(--adm-accent);
+	color: #fff;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 0.95rem;
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-brand-text {
+	min-width: 0;
+	line-height: 1.15;
+}
+
+body.admin-layout .admin-brand-name {
+	display: block;
+	color: #fff;
+	font-weight: 700;
+	font-size: 0.95rem;
+	letter-spacing: -0.01em;
+	white-space: nowrap;
+}
+
+body.admin-layout .admin-brand-role {
+	display: block;
+	color: var(--adm-side-text);
+	font-size: 0.66rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	white-space: nowrap;
+}
+
+/* --- Navigace --- */
+body.admin-layout .admin-nav {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 0.7rem 0.55rem 1rem;
+	scrollbar-width: thin;
+	scrollbar-color: #324153 transparent;
+}
+
+body.admin-layout .admin-nav::-webkit-scrollbar { width: 6px; }
+body.admin-layout .admin-nav::-webkit-scrollbar-thumb { background: #324153; border-radius: 3px; }
+
+/* Oddělení skupin */
+body.admin-layout .admin-nav-group {
+	margin-top: 2px;
+}
+
+body.admin-layout .admin-nav-link,
+body.admin-layout .admin-nav-toggle {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	color: var(--adm-side-text);
+	padding: 0.46rem 0.6rem;
+	border-radius: var(--adm-radius-sm);
+	font-size: 0.845rem;
+	font-weight: 500;
+	text-decoration: none;
+	text-align: left;
+	transition: background 0.14s ease, color 0.14s ease;
+}
+
+body.admin-layout .admin-nav-link > i,
+body.admin-layout .admin-nav-toggle > i:first-child {
+	width: 18px;
+	text-align: center;
+	font-size: 0.82rem;
+	color: var(--adm-side-icon);
+	flex-shrink: 0;
+	transition: color 0.14s ease;
+}
+
+body.admin-layout .admin-nav-link:hover,
+body.admin-layout .admin-nav-toggle:hover {
+	background: var(--adm-side-hover);
+	color: #E8EDF3;
+}
+
+body.admin-layout .admin-nav-link:hover > i,
+body.admin-layout .admin-nav-toggle:hover > i:first-child {
+	color: #B9C4D1;
+}
+
+/* Aktivní přímý odkaz */
+body.admin-layout .admin-nav-link.active {
+	background: var(--adm-side-active);
+	color: #fff;
+	font-weight: 600;
+	box-shadow: inset 2px 0 0 var(--adm-accent);
+}
+
+body.admin-layout .admin-nav-link.active > i {
+	color: var(--adm-accent);
+}
+
+/* Aktivní skupina */
+body.admin-layout .admin-nav-group.is-active > .admin-nav-toggle {
+	color: #fff;
+	font-weight: 600;
+}
+
+body.admin-layout .admin-nav-group.is-active > .admin-nav-toggle > i:first-child {
+	color: var(--adm-accent);
+}
+
+body.admin-layout .admin-nav-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+body.admin-layout .admin-nav-chevron {
+	margin-left: auto;
+	font-size: 0.58rem;
+	color: #516072;
+	transition: transform 0.22s ease;
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-nav-group.is-open > .admin-nav-toggle .admin-nav-chevron {
+	transform: rotate(180deg);
+}
+
+/* Badge s počtem (decentní) */
+body.admin-layout .admin-nav-badge {
+	min-width: 18px;
+	padding: 0.06rem 0.32rem;
+	border-radius: 9px;
+	background: var(--adm-accent);
+	color: #fff;
+	font-size: 0.64rem;
+	font-weight: 700;
+	line-height: 1.5;
+	text-align: center;
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-nav-sublink .admin-nav-badge,
+body.admin-layout .admin-nav-toggle .admin-nav-badge {
+	background: rgba(15, 159, 143, 0.9);
+}
+
+body.admin-layout .admin-nav-tag {
+	font-size: 0.56rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	padding: 0.1rem 0.28rem;
+	border-radius: 4px;
+	background: rgba(217, 119, 6, 0.18);
+	color: #E8A75D;
+	flex-shrink: 0;
+}
+
+/* Rozbalovací podsekce (plynulá animace přes grid-template-rows) */
+body.admin-layout .admin-nav-items {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 0.24s ease;
+}
+
+body.admin-layout .admin-nav-group.is-open > .admin-nav-items {
+	grid-template-rows: 1fr;
+}
+
+body.admin-layout .admin-nav-items-inner {
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 2px 0 5px 1rem;
+	padding-left: 0.55rem;
+	border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+body.admin-layout .admin-nav-sublink {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--adm-side-text);
+	padding: 0.38rem 0.5rem;
+	border-radius: 7px;
+	font-size: 0.805rem;
+	font-weight: 500;
+	text-decoration: none;
+	transition: background 0.14s ease, color 0.14s ease;
+}
+
+body.admin-layout .admin-nav-sublink > i {
+	width: 15px;
+	text-align: center;
+	font-size: 0.7rem;
+	color: var(--adm-side-icon);
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-nav-sublink:hover {
+	background: var(--adm-side-hover);
+	color: #E8EDF3;
+}
+
+body.admin-layout .admin-nav-sublink.active {
+	background: var(--adm-side-active);
+	color: #fff;
+	font-weight: 600;
+	box-shadow: inset 2px 0 0 var(--adm-accent);
+}
+
+body.admin-layout .admin-nav-sublink.active > i {
+	color: var(--adm-accent);
+}
+
+/* --- Patička sidebaru (sbalení menu) --- */
+body.admin-layout .admin-sidebar-foot {
+	flex-shrink: 0;
+	padding: 0.5rem 0.55rem;
+	border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+body.admin-layout .admin-collapse-btn {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	color: var(--adm-side-text);
+	padding: 0.46rem 0.6rem;
+	border-radius: var(--adm-radius-sm);
+	font-size: 0.8rem;
+	font-weight: 500;
+	transition: background 0.14s ease, color 0.14s ease;
+}
+
+body.admin-layout .admin-collapse-btn:hover {
+	background: var(--adm-side-hover);
+	color: #E8EDF3;
+}
+
+body.admin-layout .admin-collapse-btn > i {
+	width: 18px;
+	text-align: center;
+	font-size: 0.8rem;
+	flex-shrink: 0;
+	transition: transform 0.2s ease;
+}
+
+/* ================================================================
+   SBALENÝ (ÚZKÝ) REŽIM SIDEBARU – pouze desktop
+   ================================================================ */
+
+@media (min-width: 768px) {
+	body.admin-layout.admin-sidebar-collapsed .admin-sidebar {
+		flex-basis: var(--adm-sidebar-w-min);
+		width: var(--adm-sidebar-w-min);
+	}
+
+	body.admin-layout.admin-sidebar-collapsed .admin-sidebar-brand {
+		justify-content: center;
+		padding: 0;
+	}
+
+	body.admin-layout.admin-sidebar-collapsed .admin-brand-text,
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-label,
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-chevron,
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-tag,
+	body.admin-layout.admin-sidebar-collapsed .admin-collapse-btn .admin-nav-label {
+		display: none;
+	}
+
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-link,
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-toggle,
+	body.admin-layout.admin-sidebar-collapsed .admin-collapse-btn {
+		justify-content: center;
+		padding: 0.55rem 0;
+	}
+
+	/* Badge jako malá tečka u ikony */
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-badge {
+		position: absolute;
+		top: 5px;
+		right: 12px;
+		min-width: 8px;
+		width: 8px;
+		height: 8px;
+		padding: 0;
+		font-size: 0;
+		border-radius: 50%;
+	}
+
+	/* Podsekce jsou v úzkém režimu skryté */
+	body.admin-layout.admin-sidebar-collapsed .admin-nav-items {
+		display: none;
+	}
+
+	body.admin-layout.admin-sidebar-collapsed .admin-collapse-btn > i {
+		transform: rotate(180deg);
+	}
+}
+
+/* ================================================================
+   TOPBAR (hlavička nad pracovním prostorem)
+   ================================================================ */
+
+body.admin-layout .admin-topbar {
+	position: sticky;
+	top: 0;
+	z-index: 1030;
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	min-height: var(--adm-topbar-h);
+	padding: 0 1rem;
+	background: var(--adm-surface);
+	border-bottom: 1px solid var(--adm-border);
+}
+
+/* Hamburger (mobil) */
+body.admin-layout .admin-sidebar-toggle {
+	display: none;
+	width: 38px;
+	height: 38px;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--adm-border);
+	border-radius: var(--adm-radius-sm);
+	background: var(--adm-surface);
+	color: var(--adm-text);
+	font-size: 0.95rem;
+	flex-shrink: 0;
+}
+
+/* Brand v topbaru – jen na mobilu */
+body.admin-layout .admin-topbar-brand {
+	display: none;
+	align-items: center;
+	gap: 0.5rem;
+	text-decoration: none;
+	color: var(--adm-text);
+	font-weight: 700;
+	font-size: 0.92rem;
+	min-width: 0;
+}
+
+body.admin-layout .admin-topbar-brand .admin-brand-logo {
+	width: 28px;
+	height: 28px;
+	font-size: 0.8rem;
+}
+
+/* Drobečková navigace / název stránky */
+body.admin-layout .admin-breadcrumb {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-width: 0;
+	font-size: 0.82rem;
+	color: var(--adm-muted);
+}
+
+body.admin-layout .admin-breadcrumb .crumb {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+body.admin-layout .admin-breadcrumb .crumb-sep {
+	color: #CBD5E1;
+	font-size: 0.65rem;
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-breadcrumb .crumb-current {
+	color: var(--adm-text);
+	font-weight: 600;
+	font-size: 0.88rem;
+}
+
+/* Pravá část topbaru */
+body.admin-layout .admin-topbar-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+/* Ikonové tlačítko (notifikace) */
+body.admin-layout .admin-icon-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 38px;
+	height: 38px;
+	border: 0;
+	border-radius: var(--adm-radius-sm);
+	background: transparent;
+	color: var(--adm-muted);
+	font-size: 1rem;
+	transition: background 0.14s ease, color 0.14s ease;
+}
+
+body.admin-layout .admin-icon-btn:hover,
+body.admin-layout .admin-icon-btn[aria-expanded="true"] {
+	background: var(--adm-bg);
+	color: var(--adm-text);
+}
+
+body.admin-layout .admin-icon-btn .admin-count-badge {
+	position: absolute;
+	top: 3px;
+	right: 2px;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: 8px;
+	background: var(--adm-danger);
+	color: #fff;
+	font-size: 0.62rem;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+}
+
+/* Uživatelské menu */
+body.admin-layout .admin-user-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.55rem;
+	border: 0;
+	background: transparent;
+	padding: 0.25rem 0.45rem;
+	border-radius: var(--adm-radius-sm);
+	transition: background 0.14s ease;
+	max-width: 230px;
+}
+
+body.admin-layout .admin-user-btn:hover,
+body.admin-layout .admin-user-btn[aria-expanded="true"] {
+	background: var(--adm-bg);
+}
+
+body.admin-layout .admin-avatar {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: var(--adm-dark);
+	color: #fff;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	flex-shrink: 0;
+}
+
+body.admin-layout .admin-user-meta {
+	min-width: 0;
+	text-align: left;
+	line-height: 1.2;
+}
+
+body.admin-layout .admin-user-name {
+	display: block;
+	font-size: 0.82rem;
+	font-weight: 600;
+	color: var(--adm-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+body.admin-layout .admin-user-role {
+	display: block;
+	font-size: 0.68rem;
+	color: var(--adm-muted);
+	white-space: nowrap;
+}
+
+body.admin-layout .admin-user-caret {
+	color: var(--adm-muted);
+	font-size: 0.6rem;
+	flex-shrink: 0;
+}
+
+/* Dropdowny v topbaru */
+body.admin-layout .admin-dropdown {
+	border: 1px solid var(--adm-border);
+	border-radius: var(--adm-radius);
+	box-shadow: var(--adm-shadow-md);
+	padding: 0.35rem;
+	min-width: 230px;
+	font-size: 0.85rem;
+}
+
+body.admin-layout .admin-dropdown .dropdown-item {
+	border-radius: 7px;
+	padding: 0.45rem 0.6rem;
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	color: var(--adm-text);
+}
+
+body.admin-layout .admin-dropdown .dropdown-item i {
+	width: 16px;
+	text-align: center;
+	color: var(--adm-muted);
+	font-size: 0.8rem;
+}
+
+body.admin-layout .admin-dropdown .dropdown-item:hover {
+	background: var(--adm-bg);
+}
+
+body.admin-layout .admin-dropdown .dropdown-item.text-danger i { color: var(--adm-danger); }
+
+body.admin-layout .admin-dropdown .dropdown-header {
+	padding: 0.5rem 0.6rem 0.35rem;
+	font-size: 0.72rem;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--adm-muted);
+	font-weight: 600;
+}
+
+body.admin-layout .admin-dropdown .dropdown-divider {
+	margin: 0.3rem 0.2rem;
+	border-color: var(--adm-border);
+	opacity: 1;
+}
+
+body.admin-layout .admin-notif-item .admin-notif-count {
+	margin-left: auto;
+	min-width: 20px;
+	padding: 0.05rem 0.4rem;
+	border-radius: 10px;
+	background: var(--adm-accent-soft);
+	color: var(--adm-accent-dark);
+	font-size: 0.7rem;
+	font-weight: 700;
+	text-align: center;
+}
+
+body.admin-layout .admin-notif-empty {
+	padding: 0.85rem 0.75rem;
+	text-align: center;
+	color: var(--adm-muted);
+	font-size: 0.8rem;
+}
+
+/* ================================================================
+   TYPOGRAFIE A ZÁKLADNÍ PRVKY OBSAHU
+   ================================================================ */
+
+body.admin-layout h1, body.admin-layout h2, body.admin-layout h3,
+body.admin-layout h4, body.admin-layout h5, body.admin-layout h6 {
+	color: var(--adm-text);
+	letter-spacing: -0.015em;
+	font-weight: 700;
+}
+
+/* Obarvit pouze „holé" odkazy v obsahu – prvky s třídami (tlačítka,
+   nav odkazy, dropdown položky…) si ponechávají vlastní barvy */
+body.admin-layout a:not([class]) {
+	color: var(--adm-accent-dark);
+}
+
+body.admin-layout a:not([class]):hover {
+	color: var(--adm-accent);
+}
+
+body.admin-layout .text-muted {
+	color: var(--adm-muted) !important;
+}
+
+/* ---- Karty ---- */
+body.admin-layout .card {
+	border: 1px solid var(--adm-border);
+	border-radius: var(--adm-radius);
+	box-shadow: var(--adm-shadow-xs);
+	background: var(--adm-surface);
+}
+
+body.admin-layout .card:hover {
+	box-shadow: var(--adm-shadow-sm) !important;
+}
+
+body.admin-layout .card-header {
+	padding: 0.7rem 1rem;
+	background: var(--adm-surface);
+	color: var(--adm-text);
+	border-bottom: 1px solid var(--adm-border);
+	font-weight: 600;
+	border-top-left-radius: calc(var(--adm-radius) - 1px) !important;
+	border-top-right-radius: calc(var(--adm-radius) - 1px) !important;
+}
+
+body.admin-layout .card-body {
+	padding: 1rem;
+}
+
+body.admin-layout .card-footer {
+	background: #FAFBFC;
+	border-top: 1px solid var(--adm-border);
+}
+
+/* ---- Tabulky ---- */
+body.admin-layout .table {
+	color: var(--adm-text);
+	border-color: var(--adm-border);
+	margin-bottom: 0;
+}
+
+body.admin-layout .table th {
+	background: #F8FAFC;
+	color: var(--adm-muted);
+	padding: 0.55rem 0.7rem;
+	font-size: 0.72rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	border-color: var(--adm-border);
+}
+
+body.admin-layout .table td {
+	padding: 0.55rem 0.7rem;
+	font-size: 0.86rem;
+	border-color: #EDF1F5;
+	vertical-align: middle;
+}
+
+body.admin-layout .table-hover > tbody > tr:hover > * {
+	background-color: #F8FAFC;
+}
+
+body.admin-layout .table-light,
+body.admin-layout .table-light th {
+	background: #F8FAFC;
+	color: var(--adm-muted);
+}
+
+/* ---- Tlačítka ---- */
+body.admin-layout .btn {
+	border-radius: var(--adm-radius-sm);
+	padding: 0.4rem 0.75rem;
+	font-size: 0.84rem;
+	font-weight: 600;
+}
+
+body.admin-layout .btn-sm {
+	padding: 0.28rem 0.55rem;
+	font-size: 0.78rem;
+	border-radius: 7px;
+}
+
+body.admin-layout .btn-primary {
+	background: var(--adm-accent);
+	border-color: var(--adm-accent);
+	color: #fff;
+}
+
+body.admin-layout .btn-primary:hover,
+body.admin-layout .btn-primary:focus,
+body.admin-layout .btn-primary:active {
+	background: var(--adm-accent-dark) !important;
+	border-color: var(--adm-accent-dark) !important;
+	color: #fff;
+}
+
+body.admin-layout .btn-outline-primary {
+	color: var(--adm-accent-dark);
+	border-color: var(--adm-accent);
+}
+
+body.admin-layout .btn-outline-primary:hover,
+body.admin-layout .btn-outline-primary:focus,
+body.admin-layout .btn-outline-primary:active {
+	background: var(--adm-accent) !important;
+	border-color: var(--adm-accent) !important;
+	color: #fff;
+}
+
+body.admin-layout .btn-secondary {
+	background: var(--adm-darker);
+	border-color: var(--adm-darker);
+}
+
+body.admin-layout .btn-warning {
+	background: #F5B544;
+	border-color: #F5B544;
+	color: #43300B;
+}
+
+body.admin-layout .btn-link {
+	color: var(--adm-accent-dark);
+}
+
+/* ---- Formuláře ---- */
+body.admin-layout .form-control,
+body.admin-layout .form-select {
+	border-color: var(--adm-border);
+	border-radius: var(--adm-radius-sm);
+	font-size: 0.88rem;
+	color: var(--adm-text);
+}
+
+body.admin-layout .form-control:focus,
+body.admin-layout .form-select:focus {
+	border-color: var(--adm-accent);
+	box-shadow: 0 0 0 3px rgba(15, 159, 143, 0.15);
+}
+
+body.admin-layout .form-check-input:checked {
+	background-color: var(--adm-accent);
+	border-color: var(--adm-accent);
+}
+
+body.admin-layout .form-check-input:focus {
+	border-color: var(--adm-accent);
+	box-shadow: 0 0 0 3px rgba(15, 159, 143, 0.15);
+}
+
+body.admin-layout .form-label {
+	font-weight: 600;
+	font-size: 0.82rem;
+	color: var(--adm-text);
+}
+
+/* ---- Badge ---- */
+body.admin-layout .badge {
+	font-size: 0.7rem;
+	font-weight: 600;
+	padding: 0.3rem 0.5rem;
+	border-radius: 6px;
+}
+
+/* ---- Alerty (zachovat sémantiku, jen zjemnit) ---- */
+body.admin-layout .alert {
+	border-radius: var(--adm-radius);
+	border-width: 1px;
+	font-size: 0.87rem;
+}
+
+body.admin-layout .admin-flash {
+	box-shadow: var(--adm-shadow-sm);
+}
+
+/* ---- Modály, dropdowny, pagination ---- */
+body.admin-layout .modal-content {
+	border: 1px solid var(--adm-border);
+	border-radius: 12px;
+	box-shadow: var(--adm-shadow-md);
+}
+
+body.admin-layout .modal-header {
+	border-bottom-color: var(--adm-border);
+}
+
+body.admin-layout .modal-footer {
+	border-top-color: var(--adm-border);
+}
+
+body.admin-layout .page-link {
+	color: var(--adm-accent-dark);
+}
+
+body.admin-layout .page-item.active .page-link {
+	background: var(--adm-accent);
+	border-color: var(--adm-accent);
+	color: #fff;
+}
+
+body.admin-layout .nav-tabs .nav-link.active {
+	color: var(--adm-accent-dark);
+	font-weight: 600;
+}
+
+body.admin-layout .nav-pills .nav-link.active {
+	background: var(--adm-accent);
+	color: #fff;
+}
+
+/* ================================================================
+   MAPOVÁNÍ STARÝCH INLINE BAREV NA NOVOU PALETU
+   (admin stránky obsahují historické inline styly – bez zásahu
+   do jednotlivých souborů je převádíme na nový vizuál)
+   ================================================================ */
+
+/* Tmavé hlavičky karet -> světlé neutrální hlavičky */
+body.admin-layout [style*="background:#1e1e2e"],
+body.admin-layout [style*="background:#312e81"] {
+	background: #F8FAFC !important;
+	color: var(--adm-text) !important;
+}
+
+body.admin-layout [style*="background:#1e1e2e"] .btn-outline-secondary,
+body.admin-layout [style*="background:#312e81"] .btn-outline-secondary {
+	color: var(--adm-muted);
+	border-color: var(--adm-border);
+}
+
+body.admin-layout [style*="background:#1e1e2e"] .text-white,
+body.admin-layout [style*="background:#312e81"] .text-white,
+body.admin-layout [style*="background:#1e1e2e"] .btn-close-white,
+body.admin-layout [style*="background:#312e81"] .btn-close-white {
+	color: var(--adm-text) !important;
+	filter: none;
+}
+
+/* Fialová tlačítka a akcenty -> hlavní akcent */
+body.admin-layout [style*="background:#7c3aed"] {
+	background: var(--adm-accent) !important;
+	color: #fff !important;
+}
+
+a[style*="background:#7c3aed"]:hover,
+body.admin-layout button[style*="background:#7c3aed"]:hover {
+	background: var(--adm-accent-dark) !important;
+}
+
+body.admin-layout [style*="color:#7c3aed"],
+body.admin-layout [style*="color:#a78bfa"],
+body.admin-layout [style*="color:#6d28d9"] {
+	color: var(--adm-accent-dark) !important;
+}
+
+body.admin-layout [style*="border-color:#a78bfa"] {
+	border-color: var(--adm-accent) !important;
+}
+
+body.admin-layout [style*="background:#e8e4ff"] {
+	background: var(--adm-accent-soft) !important;
+}
+
+body.admin-layout [style*="#ede9fe"] {
+	background: var(--adm-accent-soft) !important;
+	color: var(--adm-text) !important;
+}
+
+/* Tmavé tabulky */
+body.admin-layout .table-dark,
+body.admin-layout .table-dark th {
+	background: var(--adm-dark);
+	color: #E8EDF3;
+}
+
+/* ================================================================
+   CHAT WIDGET (plovoucí bublina + panel)
+   ================================================================ */
+
+body.admin-layout .admin-chat-fab {
+	position: fixed;
+	right: 18px;
+	bottom: 18px;
+	width: 52px;
+	height: 52px;
+	border: none;
+	border-radius: 50%;
+	background: var(--adm-dark);
+	color: #fff;
+	font-size: 20px;
+	box-shadow: 0 8px 22px rgba(17, 24, 39, 0.35);
+	z-index: 1080;
+	transition: background 0.15s ease, transform 0.15s ease;
+}
+
+body.admin-layout .admin-chat-fab:hover {
+	background: var(--adm-darker);
+	transform: translateY(-1px);
+}
+
+body.admin-layout .admin-chat-fab-badge {
+	position: absolute;
+	top: -4px;
+	right: -4px;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 5px;
+	border-radius: 10px;
+	background: var(--adm-danger);
+	color: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+body.admin-layout .admin-chat-panel {
+	position: fixed;
+	right: 18px;
+	bottom: 86px;
+	width: min(460px, calc(100vw - 36px));
+	max-width: calc(100vw - 24px);
+	height: min(70vh, 720px);
+	min-height: min(440px, calc(100vh - 120px));
+	max-height: calc(100vh - 120px);
+	background: var(--adm-surface);
+	border: 1px solid var(--adm-border);
+	border-radius: 14px;
+	box-shadow: var(--adm-shadow-md), 0 18px 50px rgba(17, 24, 39, 0.22);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	z-index: 1085;
+}
+
+body.admin-layout .admin-chat-panel-header {
+	background: var(--adm-dark);
+	color: #fff;
+	padding: 12px 14px;
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+body.admin-layout .admin-chat-panel-header #adminHubChatTitle {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+body.admin-layout .admin-chat-back-btn {
+	border: none;
+	background: none;
+	color: #fff;
+	padding: 0 8px 0 0;
+	font-size: 16px;
+}
+
+body.admin-layout .admin-chat-panel-body {
+	flex: 1;
+	overflow-y: auto;
+	padding: 12px;
+	background: var(--adm-bg);
+}
+
+body.admin-layout #adminHubChatHub {
+	padding: 0;
+	background: var(--adm-surface);
+}
+
+body.admin-layout .admin-chat-hub-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 12px 14px;
+	border-bottom: 1px solid var(--adm-border);
+	cursor: pointer;
+	color: var(--adm-text);
+	background: var(--adm-surface);
+}
+
+body.admin-layout .admin-chat-hub-item:hover {
+	background: #F8FAFC;
+}
+
+body.admin-layout .admin-chat-hub-item .name {
+	font-weight: 600;
+	font-size: 14px;
+}
+
+body.admin-layout .admin-chat-hub-item .name i {
+	margin-right: 6px;
+	color: var(--adm-accent);
+}
+
+body.admin-layout .admin-chat-hub-item .name .fa-person-running {
+	color: var(--adm-warning);
+}
+
+body.admin-layout .admin-chat-hub-item .preview {
+	font-size: 12px;
+	color: var(--adm-muted);
+	margin-top: 2px;
+	max-width: 210px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+body.admin-layout .admin-chat-hub-badge {
+	display: inline-block;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--adm-danger);
+	color: #fff;
+	font-size: 10.5px;
+	font-weight: 700;
+	line-height: 18px;
+	text-align: center;
+}
+
+body.admin-layout .admin-chat-bubble-row {
+	display: flex;
+	margin-bottom: 8px;
+}
+
+body.admin-layout .admin-chat-bubble-row.from-admin {
+	justify-content: flex-end;
+}
+
+body.admin-layout .admin-chat-bubble {
+	max-width: 78%;
+	padding: 8px 11px;
+	border-radius: 10px;
+	font-size: 14px;
+	line-height: 1.4;
+	white-space: pre-wrap;
+	word-wrap: break-word;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+}
+
+body.admin-layout .admin-chat-bubble-row.from-user .admin-chat-bubble {
+	background: var(--adm-surface);
+}
+
+body.admin-layout .admin-chat-bubble-row.from-admin .admin-chat-bubble {
+	background: var(--adm-accent-soft);
+}
+
+body.admin-layout .admin-chat-bubble-time {
+	display: block;
+	margin-top: 3px;
+	font-size: 10.5px;
+	color: var(--adm-muted);
+	text-align: right;
+}
+
+body.admin-layout .admin-chat-read-status {
+	margin-left: 4px;
+	font-weight: 700;
+	letter-spacing: -1px;
+}
+
+body.admin-layout .admin-chat-read-status.is-read {
+	color: var(--adm-accent);
+}
+
+body.admin-layout .admin-chat-panel-footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 10px;
+	background: #F8FAFC;
+	border-top: 1px solid var(--adm-border);
+}
+
+body.admin-layout .admin-chat-panel-footer .chat-composer-wrap {
+	display: flex;
+	align-items: center;
+}
+
+body.admin-layout .admin-chat-panel-footer .chat-composer-wrap > input {
+	border-radius: 20px;
+	padding: 10px 14px;
+}
+
+body.admin-layout .chat-send-error {
+	flex-basis: 100%;
+	color: var(--adm-danger);
+	font-size: 12px;
+}
+
+body.admin-layout .chat-send-error:empty {
+	display: none;
+}
+
+body.admin-layout .admin-chat-bubble-attachment {
+	display: block;
+	max-width: 100%;
+	max-height: 220px;
+	border-radius: 8px;
+}
+
+body.admin-layout .admin-chat-bubble video.admin-chat-bubble-attachment {
+	width: 100%;
+}
+
+/* ================================================================
+   RESPONZIVITA
+   ================================================================ */
+
+/* Backdrop – na desktopu skrytý */
+body.admin-layout .admin-sidebar-backdrop {
+	display: none;
+}
+
+@media (max-width: 1199.98px) {
+	body.admin-layout .admin-content {
+		padding: 1rem 1rem 2.5rem;
+	}
+}
+
+/* Tablet a mobil: off-canvas sidebar */
+@media (max-width: 767.98px) {
+	body.admin-layout .admin-sidebar {
+		position: fixed;
+		top: 0;
+		left: 0;
+		width: 272px;
+		max-width: 86vw;
+		height: 100vh;
+		height: 100dvh;
+		z-index: 1045;
+		transform: translateX(-105%);
+		transition: transform 0.26s ease;
+		box-shadow: 10px 0 30px rgba(10, 16, 28, 0.4);
+	}
+
+	body.admin-layout .admin-sidebar.sidebar-open {
+		transform: translateX(0);
+	}
+
+	body.admin-layout .admin-sidebar-toggle {
+		display: inline-flex;
+	}
+
+	body.admin-layout .admin-topbar-brand {
+		display: inline-flex;
+	}
+
+	/* Breadcrumb šetří místo – zobrazíme jen aktuální stránku */
+	body.admin-layout .admin-breadcrumb .crumb:not(.crumb-current),
+	body.admin-layout .admin-breadcrumb .crumb-sep {
+		display: none;
+	}
+
+	/* Skrýt textové meta informace uživatele, nechat avatar */
+	body.admin-layout .admin-user-meta,
+	body.admin-layout .admin-user-caret {
+		display: none;
+	}
+
+	/* Větší dotykové plochy */
+	body.admin-layout .admin-nav-link,
+	body.admin-layout .admin-nav-toggle {
+		padding: 0.62rem 0.7rem;
+		font-size: 0.92rem;
+	}
+
+	body.admin-layout .admin-nav-sublink {
+		padding: 0.55rem 0.6rem;
+		font-size: 0.87rem;
+	}
+
+	/* Ztmavení obsahu za otevřeným menu */
+	body.admin-layout .admin-sidebar-backdrop {
+		display: block;
+		position: fixed;
+		inset: 0;
+		background: rgba(10, 16, 28, 0.55);
+		backdrop-filter: blur(2px);
+		z-index: 1042;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.22s ease;
+	}
+
+	body.admin-layout .admin-sidebar-backdrop.show {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	body.admin-layout.admin-nav-open {
+		overflow: hidden;
+	}
+
+	body.admin-layout .admin-content {
+		padding: 0.85rem 0.75rem 2rem;
+	}
+
+	body.admin-layout .admin-topbar {
+		padding: 0 0.75rem;
+		gap: 0.55rem;
+	}
+
+	body.admin-layout .admin-chat-panel {
+		inset: 0;
+		width: auto;
+		height: auto;
+		max-width: none;
+		max-height: none;
+		border-radius: 0;
+		border: 0;
+	}
+
+	body.admin-layout .admin-chat-panel-header {
+		padding-top: calc(12px + env(safe-area-inset-top, 0px));
+	}
+
+	body.admin-layout .admin-chat-panel-footer {
+		padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+	}
+
+	body.admin-layout .admin-chat-fab {
+		right: 12px;
+		bottom: 12px;
+	}
+}
+
+/* Malé mobily */
+@media (max-width: 575.98px) {
+	body.admin-layout .admin-content {
+		padding: 0.75rem 0.6rem 2rem;
+	}
+
+	body.admin-layout h4 { font-size: 1.1rem; }
+	body.admin-layout .fs-1 { font-size: 1.75rem !important; }
+	body.admin-layout .display-6 { font-size: 1.4rem; }
+
+	/* Statistické karty – 1 na řádek */
+	body.admin-layout .col-sm-6.col-xl-3 {
+		flex: 0 0 100%;
+		width: 100%;
+	}
+
+	/* Hlavičky stránek s tlačítky pod sebe */
+	body.admin-layout .d-flex.justify-content-between.align-items-center {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.75rem;
+	}
+
+	body.admin-layout .d-flex.justify-content-between.align-items-center .btn {
+		width: 100%;
+	}
+
+	body.admin-layout .row.g-3 {
+		gap: 0.5rem !important;
+	}
+
+	body.admin-layout .col-md-6 {
+		flex: 0 0 100%;
+		width: 100%;
+	}
+
+	body.admin-layout .modal-dialog {
+		margin: 0.5rem;
+	}
+
+	body.admin-layout .table { font-size: 0.78rem; }
+	body.admin-layout .table th,
+	body.admin-layout .table td { padding: 0.35rem 0.3rem; }
+}
+
+/* ================================================================
+   TISK – skrýt navigaci a pomocné prvky
+   ================================================================ */
+
+@media print {
+	body.admin-layout .admin-sidebar,
+	body.admin-layout .admin-sidebar-backdrop,
+	body.admin-layout .admin-topbar,
+	body.admin-layout .admin-chat-fab,
+	body.admin-layout .admin-chat-panel {
+		display: none !important;
+	}
+
+	body.admin-layout .admin-content {
+		max-width: none;
+		padding: 0;
+	}
+}

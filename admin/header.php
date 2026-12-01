@@ -41,42 +41,16 @@ function renderAdminHeader(string $title = ''): void {
 	<title><?= h($fullTitle) ?></title>
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 	<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
 	<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/medals.css">
+	<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/admin.css?v=<?= @filemtime(__DIR__ . '/../assets/css/admin.css') ?: '1' ?>">
 </head>
 <body class="admin-layout">
+<script>try { if (localStorage.getItem('adminSidebarCollapsed') === '1') { document.body.classList.add('admin-sidebar-collapsed'); } } catch (e) { /* ignore */ }</script>
 
-<nav class="navbar navbar-dark shadow-sm sticky-top admin-topbar">
-	<div class="container-fluid px-3 px-md-4">
-		<button class="btn btn-sm me-2 d-md-none admin-sidebar-toggle" id="sidebarToggle">
-			<i class="fas fa-bars"></i>
-		</button>
-		<a class="navbar-brand fw-bold admin-brand" href="<?= BASE_URL ?>/admin/dashboard.php">
-			<i class="fas fa-shield-halved me-2 admin-brand-icon"></i>
-			<span class="admin-brand-primary">Super</span><span class="text-white">Admin</span>
-			<span class="badge ms-2 px-2 py-1 small admin-badge d-none d-sm-inline-block">TrainerApp</span>
-		</a>
-		<?php if ($admin): ?>
-		<div class="d-flex align-items-center gap-2 gap-md-3 ms-auto">
-			<span class="small d-none d-sm-inline admin-user-label">
-				<i class="fas fa-user-shield me-1 admin-brand-icon"></i>
-				<?= h($admin['name'] ?: $admin['username']) ?>
-			</span>
-			<a href="<?= BASE_URL ?>/logout_admin.php" class="btn btn-sm btn-outline-danger">
-				<i class="fas fa-sign-out-alt me-1"></i><span class="d-none d-sm-inline">Odhlásit</span>
-			</a>
-		</div>
-		<?php endif; ?>
-	</div>
-</nav>
-
-<div class="container-fluid">
-
-<div class="row" id="adminLayout">
-	<!-- Sidebar -->
 	<?php
 	// ---- Datově řízené menu: skupiny s rozklikávacími podsekcemi ----
 	$currentPage     = basename($_SERVER['PHP_SELF']);
@@ -84,34 +58,38 @@ function renderAdminHeader(string $title = ''): void {
 	$adminUrl        = BASE_URL . '/admin/';
 
 	$adminMenu = [
+		// ---- PŘEHLED ----
 		[
-			'type' => 'link', 'label' => 'Přehled', 'icon' => 'fa-gauge-high',
+			'type' => 'link', 'label' => 'Dashboard', 'icon' => 'fa-gauge-high',
 			'href' => 'dashboard.php', 'match' => ['dashboard.php'],
 		],
+		// ---- UŽIVATELÉ ----
 		[
 			'type' => 'group', 'id' => 'users', 'label' => 'Uživatelé', 'icon' => 'fa-users',
 			'items' => [
 				['label' => 'Trenéři', 'icon' => 'fa-user-tie', 'href' => 'coaches.php', 'match' => ['coaches.php', 'coach_add.php', 'coach_edit.php', 'coach_delete.php', 'coach_deleted_trainings.php', 'coach_athletes.php', 'coach_export.php']],
+				['label' => 'Sportovci', 'icon' => 'fa-person-running', 'href' => 'athletes.php', 'match' => ['athletes.php', 'athlete_add.php', 'athlete_edit.php', 'athlete_delete.php', 'athlete_detail.php']],
 				['label' => 'Zálohy trenérů', 'icon' => 'fa-box-archive', 'href' => 'coach_backups.php', 'match' => ['coach_backups.php', 'coach_backup_download.php']],
 				['label' => 'Migrace účtů trenérů', 'icon' => 'fa-database', 'href' => 'coach_account_migration.php', 'match' => ['coach_account_migration.php']],
-				['label' => 'Sportovci', 'icon' => 'fa-person-running', 'href' => 'athletes.php', 'match' => ['athletes.php', 'athlete_add.php', 'athlete_edit.php', 'athlete_delete.php', 'athlete_detail.php']],
 				['label' => 'Import sportovců', 'icon' => 'fa-file-import', 'href' => 'athlete_import.php', 'match' => ['athlete_import.php']],
 			],
 		],
+		// ---- TRÉNINKY ----
 		[
 			'type' => 'group', 'id' => 'trainings', 'label' => 'Tréninky', 'icon' => 'fa-dumbbell',
 			'items' => [
 				['label' => 'Přidat trénink', 'icon' => 'fa-calendar-plus', 'href' => 'training_add.php', 'match' => ['training_add.php']],
-				['label' => 'Import tréninků CSV', 'icon' => 'fa-file-csv', 'href' => 'training_bulk.php', 'match' => ['training_bulk.php']],
 				['label' => 'Online tréninky', 'icon' => 'fa-laptop', 'href' => 'online_trainings.php', 'match' => ['online_trainings.php']],
 				['label' => 'Vyúčtování online', 'icon' => 'fa-file-invoice-dollar', 'href' => 'online_training_billing.php', 'match' => ['online_training_billing.php']],
+				['label' => 'Tréninkové plány', 'icon' => 'fa-clipboard-list', 'href' => 'training_plans.php', 'match' => ['training_plans.php']],
 				['label' => 'Sportoviště', 'icon' => 'fa-map-location-dot', 'href' => 'venues.php', 'match' => ['venues.php']],
 				['label' => 'Events', 'icon' => 'fa-flag-checkered', 'href' => 'events.php', 'match' => ['events.php']],
-				['label' => 'Tréninkové plány', 'icon' => 'fa-clipboard-list', 'href' => 'training_plans.php', 'match' => ['training_plans.php']],
+				['label' => 'Import tréninků CSV', 'icon' => 'fa-file-csv', 'href' => 'training_bulk.php', 'match' => ['training_bulk.php']],
 			],
 		],
+		// ---- OBSAH A DATABÁZE ----
 		[
-			'type' => 'group', 'id' => 'library', 'label' => 'Globální obsah', 'icon' => 'fa-layer-group',
+			'type' => 'group', 'id' => 'library', 'label' => 'Obsah a databáze', 'icon' => 'fa-layer-group',
 			'items' => [
 				['label' => 'Cviky', 'icon' => 'fa-globe', 'href' => 'exercises.php', 'match' => ['exercises.php', 'exercise_export.php', 'exercise_import.php']],
 				['label' => 'TrainerApp sady', 'icon' => 'fa-boxes-stacked', 'href' => 'global_workout_sets.php', 'match' => ['global_workout_sets.php']],
@@ -119,15 +97,11 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Medaile', 'icon' => 'fa-medal', 'href' => 'medals.php', 'match' => ['medals.php']],
 				['label' => 'Galerie', 'icon' => 'fa-images', 'href' => 'gallery.php', 'match' => ['gallery.php']],
 				['label' => 'Videa', 'icon' => 'fa-video', 'href' => 'videos.php', 'match' => ['videos.php']],
-			],
-		],
-		[
-			'type' => 'group', 'id' => 'exercise_database', 'label' => 'Databáze cviků', 'icon' => 'fa-dumbbell',
-			'items' => [
 				['label' => 'Přístupy trenérů', 'icon' => 'fa-key', 'href' => 'exercise_database.php', 'match' => ['exercise_database.php']],
 				['label' => 'Správa cviků', 'icon' => 'fa-list-check', 'href' => 'exercise_database_catalog.php', 'match' => ['exercise_database_catalog.php']],
 			],
 		],
+		// ---- MYCOACH ----
 		[
 			'type' => 'group', 'id' => 'mycoach', 'label' => 'MyCoach', 'icon' => 'fa-brain',
 			'items' => [
@@ -135,14 +109,16 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Obsah', 'icon' => 'fa-folder-open', 'href' => 'mycoach_content.php', 'match' => ['mycoach_content.php']],
 			],
 		],
+		// ---- DOTAZNÍKY ----
 		[
-			'type' => 'group', 'id' => 'forms', 'label' => 'Dotazníky a ankety', 'icon' => 'fa-clipboard-question',
+			'type' => 'group', 'id' => 'forms', 'label' => 'Dotazníky', 'icon' => 'fa-clipboard-question',
 			'items' => [
 				['label' => 'Zdravotní dotazník', 'icon' => 'fa-heart-pulse', 'href' => 'health_questionnaire.php', 'match' => ['health_questionnaire.php']],
 				['label' => 'Vstupní dotazník', 'icon' => 'fa-clipboard-list', 'href' => 'intake_questionnaire.php', 'match' => ['intake_questionnaire.php']],
 				['label' => 'Ankety a dotazníky', 'icon' => 'fa-square-poll-vertical', 'href' => 'surveys.php', 'match' => ['surveys.php']],
 			],
 		],
+		// ---- KOMUNIKACE ----
 		[
 			'type' => 'group', 'id' => 'comms', 'label' => 'Komunikace', 'icon' => 'fa-comments',
 			'items' => [
@@ -155,6 +131,7 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Šablony push oznámení', 'icon' => 'fa-bell', 'href' => 'push_notification_templates.php', 'match' => ['push_notification_templates.php']],
 			],
 		],
+		// ---- APLIKACE ----
 		[
 			'type' => 'group', 'id' => 'apps', 'label' => 'Aplikace', 'icon' => 'fa-mobile-screen',
 			'items' => [
@@ -162,6 +139,7 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Apple', 'icon' => 'fa-apple', 'brand' => true, 'href' => 'apps.php?platform=ios', 'match' => [], 'active' => $currentPage === 'apps.php' && $currentPlatform === 'ios'],
 			],
 		],
+		// ---- NÁSTROJE ----
 		[
 			'type' => 'group', 'id' => 'tools', 'label' => 'Nástroje', 'icon' => 'fa-screwdriver-wrench',
 			'items' => [
@@ -172,15 +150,64 @@ function renderAdminHeader(string $title = ''): void {
 				['label' => 'Errorlog', 'icon' => 'fa-triangle-exclamation', 'href' => 'errorlog.php', 'match' => ['errorlog.php', 'errorlog_user.php']],
 			],
 		],
+		// ---- NASTAVENÍ ----
 		[
 			'type' => 'link', 'label' => 'Nastavení', 'icon' => 'fa-sliders',
 			'href' => 'settings.php', 'match' => ['settings.php'],
 		],
 	];
+
+	// ---- Drobečková navigace: aktivní skupina + položka ----
+	$breadcrumbTrail = [];
+	foreach ($adminMenu as $menuEntry) {
+		if ($menuEntry['type'] === 'link') {
+			if (in_array($currentPage, $menuEntry['match'], true)) {
+				$breadcrumbTrail = [$menuEntry['label']];
+				break;
+			}
+		} else {
+			foreach ($menuEntry['items'] as $menuItem) {
+				$itemActive = $menuItem['active'] ?? in_array($currentPage, $menuItem['match'], true);
+				if ($itemActive) {
+					$breadcrumbTrail = [$menuEntry['label'], $menuItem['label']];
+					break 2;
+				}
+			}
+		}
+	}
+	if (!$breadcrumbTrail) {
+		$breadcrumbTrail = [$title !== '' ? $title : 'Administrace'];
+	}
+
+	// ---- Iniciály administrátora pro avatar ----
+	$adminDisplayName = '';
+	$adminInitials    = 'SA';
+	if ($admin) {
+		$adminDisplayName = trim((string)($admin['name'] ?: $admin['username']));
+		$initialsSource   = preg_split('/\s+/u', $adminDisplayName) ?: [];
+		$initials         = '';
+		foreach (array_slice($initialsSource, 0, 2) as $namePart) {
+			$initials .= function_exists('mb_substr')
+				? mb_strtoupper(mb_substr($namePart, 0, 1, 'UTF-8'), 'UTF-8')
+				: strtoupper(substr($namePart, 0, 1));
+		}
+		if ($initials !== '') {
+			$adminInitials = $initials;
+		}
+	}
+	$notifTotal = $supportNewCount + $coachChatUnreadTotal + $athleteChatUnreadTotal;
 	?>
-	<div class="col-auto p-0 sidebar-wrapper admin-sidebar-wrapper" id="adminSidebar">
-		<div class="sidebar admin-sidebar">
-			<nav class="admin-nav">
+<div class="admin-shell">
+	<!-- Sidebar -->
+	<aside class="admin-sidebar" id="adminSidebar">
+		<a class="admin-sidebar-brand" href="<?= BASE_URL ?>/admin/dashboard.php">
+			<span class="admin-brand-logo"><i class="fas fa-dumbbell"></i></span>
+			<span class="admin-brand-text">
+				<span class="admin-brand-name">TrainerApp</span>
+				<span class="admin-brand-role">Superadministrace</span>
+			</span>
+		</a>
+		<nav class="admin-nav">
 				<?php foreach ($adminMenu as $menuEntry): ?>
 					<?php if ($menuEntry['type'] === 'link'): ?>
 						<?php $entryActive = in_array($currentPage, $menuEntry['match'], true); ?>
@@ -219,12 +246,88 @@ function renderAdminHeader(string $title = ''): void {
 					<?php endif; ?>
 				<?php endforeach; ?>
 			</nav>
+		<div class="admin-sidebar-foot">
+			<button type="button" class="admin-collapse-btn" id="adminCollapseBtn" aria-label="Sbalit menu">
+				<i class="fas fa-angles-left"></i><span class="admin-nav-label">Sbalit menu</span>
+			</button>
 		</div>
-	</div>
+	</aside>
 	<div class="admin-sidebar-backdrop" id="adminSidebarBackdrop"></div>
 
-	<!-- Hlavní obsah -->
-	<div class="col p-2 p-md-3 flex-grow-1 admin-content">
+	<!-- Hlavní sloupec: topbar + obsah -->
+	<div class="admin-main">
+		<header class="admin-topbar">
+			<button class="admin-sidebar-toggle" id="sidebarToggle" aria-label="Otevřít menu" aria-expanded="false">
+				<i class="fas fa-bars"></i>
+			</button>
+			<a class="admin-topbar-brand" href="<?= BASE_URL ?>/admin/dashboard.php">
+				<span class="admin-brand-logo"><i class="fas fa-dumbbell"></i></span>
+				<span>TrainerApp</span>
+			</a>
+			<div class="admin-breadcrumb">
+				<span class="crumb">Superadministrace</span>
+				<?php foreach ($breadcrumbTrail as $crumbIndex => $crumbLabel): ?>
+				<i class="fas fa-chevron-right crumb-sep"></i>
+				<span class="crumb<?= $crumbIndex === count($breadcrumbTrail) - 1 ? ' crumb-current' : '' ?>"><?= h($crumbLabel) ?></span>
+				<?php endforeach; ?>
+			</div>
+			<?php if ($admin): ?>
+			<div class="admin-topbar-actions">
+				<div class="dropdown">
+					<button type="button" class="admin-icon-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Notifikace">
+						<i class="far fa-bell"></i>
+						<?php if ($notifTotal > 0): ?>
+						<span class="admin-count-badge"><?= $notifTotal > 99 ? '99+' : $notifTotal ?></span>
+						<?php endif; ?>
+					</button>
+					<ul class="dropdown-menu dropdown-menu-end admin-dropdown">
+						<li><h6 class="dropdown-header">Notifikace</h6></li>
+						<?php if ($notifTotal > 0): ?>
+							<?php if ($supportNewCount > 0): ?>
+						<li><a class="dropdown-item admin-notif-item" href="<?= BASE_URL ?>/admin/podpora.php">
+							<i class="fas fa-life-ring"></i>Nové požadavky podpory
+							<span class="admin-notif-count"><?= $supportNewCount ?></span>
+						</a></li>
+							<?php endif; ?>
+							<?php if ($coachChatUnreadTotal > 0): ?>
+						<li><a class="dropdown-item admin-notif-item" href="<?= BASE_URL ?>/admin/zpravy.php">
+							<i class="fas fa-user-tie"></i>Zprávy od trenérů
+							<span class="admin-notif-count"><?= $coachChatUnreadTotal ?></span>
+						</a></li>
+							<?php endif; ?>
+							<?php if ($athleteChatUnreadTotal > 0): ?>
+						<li><a class="dropdown-item admin-notif-item" href="<?= BASE_URL ?>/admin/zprava_sportovci.php">
+							<i class="fas fa-person-running"></i>Zprávy od sportovců
+							<span class="admin-notif-count"><?= $athleteChatUnreadTotal ?></span>
+						</a></li>
+							<?php endif; ?>
+						<?php else: ?>
+						<li><div class="admin-notif-empty"><i class="far fa-bell-slash me-1"></i>Žádné nové notifikace</div></li>
+						<?php endif; ?>
+					</ul>
+				</div>
+				<div class="dropdown">
+					<button type="button" class="admin-user-btn" data-bs-toggle="dropdown" aria-expanded="false">
+						<span class="admin-avatar"><?= h($adminInitials) ?></span>
+						<span class="admin-user-meta">
+							<span class="admin-user-name"><?= h($adminDisplayName) ?></span>
+							<span class="admin-user-role">Superadministrátor</span>
+						</span>
+						<i class="fas fa-chevron-down admin-user-caret"></i>
+					</button>
+					<ul class="dropdown-menu dropdown-menu-end admin-dropdown">
+						<li><h6 class="dropdown-header"><?= h($adminDisplayName) ?><?php if (!empty($admin['email'])): ?><br><span class="text-lowercase fw-normal"><?= h($admin['email']) ?></span><?php endif; ?></h6></li>
+						<li><a class="dropdown-item" href="<?= BASE_URL ?>/admin/settings.php"><i class="fas fa-sliders"></i>Nastavení</a></li>
+						<li><hr class="dropdown-divider"></li>
+						<li><a class="dropdown-item text-danger" href="<?= BASE_URL ?>/logout_admin.php"><i class="fas fa-arrow-right-from-bracket"></i>Odhlásit se</a></li>
+					</ul>
+				</div>
+			</div>
+			<?php endif; ?>
+		</header>
+
+		<!-- Hlavní obsah -->
+		<main class="admin-content">
 <?php if ($flash): ?>
 <div class="alert alert-<?= h($flash['type']) ?> alert-dismissible fade show admin-flash" role="alert">
 	<?= $flash['message'] ?>
@@ -267,72 +370,6 @@ function renderAdminHeader(string $title = ''): void {
 		<span class="chat-send-error" data-chat-error role="status"></span>
 	</form>
 </div>
-
-<style>
-.admin-chat-fab {
-	position: fixed; right: 18px; bottom: 18px; width: 54px; height: 54px; border: none; border-radius: 50%;
-	background: linear-gradient(135deg, #6366f1, #4338ca); color: #fff; font-size: 22px;
-	box-shadow: 0 10px 24px rgba(79, 70, 229, 0.4); z-index: 1080;
-}
-.admin-chat-fab-badge {
-	position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
-	background: #dc3545; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
-}
-.admin-chat-panel {
-	position: fixed; right: 18px; bottom: 90px; width: min(480px, calc(100vw - 36px)); max-width: calc(100vw - 24px); height: min(72vh, 760px); min-height: min(460px, calc(100vh - 120px)); max-height: calc(100vh - 120px);
-	background: #fff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden; z-index: 1085;
-}
-.admin-chat-panel-header {
-	background: linear-gradient(135deg, #4f46e5, #312e81); color: #fff; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 4px;
-}
-.admin-chat-panel-header #adminHubChatTitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.admin-chat-back-btn { border: none; background: none; color: #fff; padding: 0 8px 0 0; font-size: 16px; }
-.admin-chat-panel-body { flex: 1; overflow-y: auto; padding: 12px; background: #eef0fa; }
-#adminHubChatHub { padding: 0; background: #fff; }
-.admin-chat-hub-item {
-	display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #eee; cursor: pointer; color: #111; background: #fff;
-}
-.admin-chat-hub-item:hover { background: #f7f7f7; }
-.admin-chat-hub-item .name { font-weight: 600; font-size: 14px; }
-.admin-chat-hub-item .name i { margin-right: 6px; color: #6366f1; }
-.admin-chat-hub-item .name .fa-person-running { color: #f39c12; }
-.admin-chat-hub-item .preview { font-size: 12px; color: #667781; margin-top: 2px; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.admin-chat-hub-badge {
-	display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #dc3545; color: #fff;
-	font-size: 10.5px; font-weight: 700; line-height: 18px; text-align: center;
-}
-.admin-chat-bubble-row { display: flex; margin-bottom: 8px; }
-.admin-chat-bubble-row.from-admin { justify-content: flex-end; }
-.admin-chat-bubble {
-	max-width: 78%; padding: 8px 11px; border-radius: 10px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; word-wrap: break-word;
-	box-shadow: 0 1px 1px rgba(0,0,0,0.08);
-}
-.admin-chat-bubble-row.from-user .admin-chat-bubble { background: #fff; }
-.admin-chat-bubble-row.from-admin .admin-chat-bubble { background: #e0e7ff; }
-.admin-chat-bubble-time { display: block; margin-top: 3px; font-size: 10.5px; color: #667781; text-align: right; }
-.admin-chat-read-status { margin-left: 4px; font-weight: 700; letter-spacing: -1px; }
-.admin-chat-read-status.is-read { color: #4f46e5; }
-.admin-chat-panel-footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; background: #f0f0f0; border-top: 1px solid #ddd; }
-.admin-chat-panel-footer .chat-composer-wrap { display: flex; align-items: center; }
-.admin-chat-panel-footer .chat-composer-wrap > input { border-radius: 20px; padding: 10px 14px; }
-.chat-send-error { flex-basis: 100%; color: #b02a37; font-size: 12px; }
-.chat-send-error:empty { display: none; }
-.admin-chat-bubble-attachment { display: block; max-width: 100%; max-height: 220px; border-radius: 8px; }
-.admin-chat-bubble video.admin-chat-bubble-attachment { width: 100%; }
-@media (max-width: 768px) {
-	.admin-chat-panel {
-		inset: 0;
-		width: auto;
-		height: auto;
-		max-width: none;
-		max-height: none;
-		border-radius: 0;
-	}
-	.admin-chat-panel-header { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
-	.admin-chat-panel-footer { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
-	.admin-chat-fab { right: 12px; bottom: 12px; }
-}
-</style>
 
 <script>
 (function () {
@@ -627,22 +664,27 @@ function renderAdminHeader(string $title = ''): void {
 
 function renderAdminFooter(): void {
 	?>
-	</div><!-- /col -->
-</div><!-- /row -->
-</div><!-- /container-fluid -->
+		</main><!-- /admin-content -->
+	</div><!-- /admin-main -->
+</div><!-- /admin-shell -->
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/chat-composer.css?v=7">
 <script src="<?= BASE_URL ?>/assets/js/chat-composer.js?v=6"></script>
 <script>
-// Admin menu – rozbalovací skupiny + mobilní off-canvas sidebar
+// Admin menu – rozbalovací skupiny, sbalený (úzký) režim + mobilní off-canvas sidebar
 document.addEventListener('DOMContentLoaded', function () {
 	// --- Rozbalovací skupiny menu (stav se pamatuje v localStorage) ---
 	var STORAGE_KEY = 'adminNavOpenGroups';
+	var COLLAPSE_KEY = 'adminSidebarCollapsed';
 	var openGroups = [];
 	try { openGroups = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { openGroups = []; }
 	if (!Array.isArray(openGroups)) { openGroups = []; }
+
+	function isCollapsed() {
+		return document.body.classList.contains('admin-sidebar-collapsed') && window.innerWidth >= 768;
+	}
 
 	document.querySelectorAll('.admin-nav-group').forEach(function (group) {
 		var id = group.getAttribute('data-group');
@@ -650,6 +692,17 @@ document.addEventListener('DOMContentLoaded', function () {
 		var toggle = group.querySelector('.admin-nav-toggle');
 		if (!toggle) { return; }
 		toggle.addEventListener('click', function () {
+			// V úzkém režimu klik na skupinu nejdřív rozbalí sidebar
+			if (isCollapsed()) {
+				setCollapsed(false);
+				if (!group.classList.contains('is-open')) {
+					group.classList.add('is-open');
+					toggle.setAttribute('aria-expanded', 'true');
+					if (openGroups.indexOf(id) === -1) { openGroups.push(id); }
+					try { localStorage.setItem(STORAGE_KEY, JSON.stringify(openGroups)); } catch (e) { /* ignore */ }
+				}
+				return;
+			}
 			var isOpen = group.classList.toggle('is-open');
 			toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 			var idx = openGroups.indexOf(id);
@@ -658,6 +711,39 @@ document.addEventListener('DOMContentLoaded', function () {
 			try { localStorage.setItem(STORAGE_KEY, JSON.stringify(openGroups)); } catch (e) { /* ignore */ }
 		});
 	});
+
+	// --- Sbalený (úzký) režim sidebaru – jen desktop, stav v localStorage ---
+	var collapseBtn = document.getElementById('adminCollapseBtn');
+
+	function applyTooltips(collapsed) {
+		document.querySelectorAll('.admin-nav-link, .admin-nav-toggle, .admin-collapse-btn').forEach(function (el) {
+			var label = el.querySelector('.admin-nav-label');
+			if (!label) { return; }
+			if (collapsed) {
+				el.setAttribute('title', label.textContent.trim());
+			} else {
+				el.removeAttribute('title');
+			}
+		});
+	}
+
+	function setCollapsed(collapsed) {
+		document.body.classList.toggle('admin-sidebar-collapsed', collapsed);
+		try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (e) { /* ignore */ }
+		applyTooltips(collapsed);
+		if (collapseBtn) {
+			collapseBtn.setAttribute('aria-label', collapsed ? 'Rozbalit menu' : 'Sbalit menu');
+		}
+	}
+
+	if (collapseBtn) {
+		collapseBtn.addEventListener('click', function () {
+			setCollapsed(!document.body.classList.contains('admin-sidebar-collapsed'));
+		});
+	}
+
+	// Tooltips při načtení stránky ve sbaleném stavu
+	applyTooltips(document.body.classList.contains('admin-sidebar-collapsed'));
 
 	// --- Mobilní sidebar: off-canvas + backdrop + zámek scrollu ---
 	var sidebarToggle = document.getElementById('sidebarToggle');
