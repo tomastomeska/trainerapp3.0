@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/medals.php';
 require_once __DIR__ . '/includes/calculators.php';
 require_once __DIR__ . '/includes/diary_reminder_helpers.php';
 require_once __DIR__ . '/includes/training_plan_schema.php';
+require_once __DIR__ . '/includes/coach_contacts.php';
 
 if (!function_exists('getAthleteWeightLogById')) {
     function getAthleteWeightLogById(int $logId, int $athleteId = 0): ?array {
@@ -212,16 +213,29 @@ foreach ($futurePlansStmt->fetchAll(PDO::FETCH_ASSOC) as $futurePlan) {
     }
 }
 $diaryActiveReminderCount = 0;
+$diaryActiveReminders = [];
+$diaryReminderLoadError = false;
+$diaryReminderSchemaReady = false;
 try {
-    $diaryActiveReminderCount = diaryCountUpcomingReminders($pdo, 'athlete', $athleteId);
-} catch (Throwable $e) {
-    error_log('Athlete dashboard diary reminder count failed: ' . get_class($e));
+    $diaryReminderSchemaReady = diaryReminderSchemaReady($pdo);
+    if ($diaryReminderSchemaReady) {
+        $diaryActiveReminderCount = diaryCountUpcomingReminders($pdo, 'athlete', $athleteId);
+        if ($diaryActiveReminderCount > 0) {
+            $diaryActiveReminders = diaryFetchUpcomingReminders($pdo, 'athlete', $athleteId, 4);
+        }
+    }
+} catch (PDOException $e) {
+    error_log('Athlete dashboard diary reminders failed: ' . $e->getMessage());
+    $diaryReminderLoadError = true;
 }
 paymentAccessEnsureSchema($pdo);
 
 $athleteStmt = $pdo->prepare(
     'SELECT a.*, c.id AS coach_id, c.name AS coach_name, c.username AS coach_username,
-            c.payment_access_default AS coach_payment_access_default
+            c.payment_access_default AS coach_payment_access_default, c.email AS coach_email,
+            c.contact_phone AS coach_contact_phone, c.contact_website AS coach_contact_website,
+            c.contact_facebook AS coach_contact_facebook, c.contact_instagram AS coach_contact_instagram,
+            c.contact_other AS coach_contact_other
      FROM athletes a
      JOIN coaches c ON c.id = a.coach_id
      WHERE a.id = ?
@@ -428,6 +442,73 @@ usort($weightHistory, static function (array $a, array $b): int {
     return ((int)($b['id'] ?? 0)) <=> ((int)($a['id'] ?? 0));
 });
 $weightStats = getAthleteWeightStats($athleteId);
+$athleteTransformationSummary = [
+    'schema_ready' => false,
+    'load_error' => false,
+    'entry_count' => 0,
+    'latest_measured_on' => null,
+    'metrics' => [],
+];
+try {
+    $transformationSchemaStmt = $pdo->prepare(
+        'SELECT 1
+         FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+         LIMIT 1'
+    );
+    if ($transformationSchemaStmt === false) {
+        $errorInfo = $pdo->errorInfo();
+        throw new RuntimeException('Unable to check athlete transformation schema: ' . (string)($errorInfo[2] ?? 'unknown database error'));
+    }
+    $transformationSchemaStmt->execute(['athlete_transformation_entries']);
+
+    if ($transformationSchemaStmt->fetchColumn()) {
+        $athleteTransformationSummary['schema_ready'] = true;
+        $transformationEntriesStmt = $pdo->prepare(
+            'SELECT measured_on, weight_kg, waist_cm, body_fat_percent
+             FROM athlete_transformation_entries
+             WHERE athlete_id = ?
+             ORDER BY measured_on ASC, id ASC'
+        );
+        $transformationEntriesStmt->execute([$athleteId]);
+        $transformationEntries = $transformationEntriesStmt->fetchAll(PDO::FETCH_ASSOC);
+        $athleteTransformationSummary['entry_count'] = count($transformationEntries);
+
+        if ($transformationEntries) {
+            $latestTransformationEntry = $transformationEntries[count($transformationEntries) - 1];
+            $athleteTransformationSummary['latest_measured_on'] = (string)$latestTransformationEntry['measured_on'];
+            $transformationMetricLabels = [
+                'weight_kg' => ['label' => 'Váha', 'unit' => 'kg'],
+                'waist_cm' => ['label' => 'Pas', 'unit' => 'cm'],
+                'body_fat_percent' => ['label' => 'Tělesný tuk', 'unit' => '%'],
+            ];
+
+            foreach ($transformationMetricLabels as $field => $meta) {
+                $measuredRows = array_values(array_filter(
+                    $transformationEntries,
+                    static fn(array $entry): bool => $entry[$field] !== null
+                ));
+                if (!$measuredRows) {
+                    continue;
+                }
+
+                $firstValue = (float)$measuredRows[0][$field];
+                $latestValueRow = $measuredRows[count($measuredRows) - 1];
+                $athleteTransformationSummary['metrics'][] = [
+                    'label' => $meta['label'],
+                    'unit' => $meta['unit'],
+                    'value' => (float)$latestValueRow[$field],
+                    'change' => count($measuredRows) > 1
+                        ? (float)$latestValueRow[$field] - $firstValue
+                        : null,
+                ];
+            }
+        }
+    }
+} catch (PDOException | RuntimeException $e) {
+    error_log('Athlete transformation dashboard summary: ' . $e->getMessage());
+    $athleteTransformationSummary['load_error'] = true;
+}
 $editWeightLogId = intParam($_GET, 'edit_weight');
 $editingWeightLog = $editWeightLogId > 0 ? getAthleteWeightLogById($editWeightLogId, $athleteId) : null;
 $weightFormAction = $editingWeightLog ? 'update_weight' : 'save_weight';
@@ -460,6 +541,14 @@ $onlineHistoryVisibleRows = array_slice($onlineHistory, 0, $onlineTrainingPrevie
 $onlineHistoryCollapsedRows = array_slice($onlineHistory, $onlineTrainingPreviewLimit);
 
 $coachDisplayName = trim((string)($athlete['coach_name'] ?: $athlete['coach_username']));
+$coachContactLinks = coachContactLinks([
+    'email' => $athlete['coach_email'],
+    'contact_phone' => $athlete['coach_contact_phone'],
+    'contact_website' => $athlete['coach_contact_website'],
+    'contact_facebook' => $athlete['coach_contact_facebook'],
+    'contact_instagram' => $athlete['coach_contact_instagram'],
+    'contact_other' => $athlete['coach_contact_other'],
+]);
 $coachLastNameParts = preg_split('/\s+/u', $coachDisplayName) ?: [];
 $coachLastName = trim((string)end($coachLastNameParts));
 if ($coachLastName === '') {

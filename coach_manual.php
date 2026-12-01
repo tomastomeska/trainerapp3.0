@@ -586,6 +586,7 @@ renderHeader('Návod pro trenéry', false, true);
         <ol>
             <li>Otevřete Profil.</li>
             <li>Upravte osobní údaje a uložte.</li>
+            <li>Vyplněný e-mail, telefon a odkazy na web a sociální sítě uvidí vaši sportovci na dashboardu vedle vašeho jména. Prázdné údaje se nezobrazují.</li>
             <li>Pro změnu hesla otevřete Změna hesla.</li>
             <li>Zadejte aktuální heslo, nové heslo a potvrzení.</li>
             <li>Uložte a znovu se přihlaste, pokud je to vyžadováno.</li>

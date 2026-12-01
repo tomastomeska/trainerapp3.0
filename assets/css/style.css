@@ -502,6 +502,7 @@ body {
 
 .personal-quick-menu .quick-menu-control {
     min-height: 38px;
+    min-width: 132px;
     padding: 0.4rem 0.8rem;
     border: 1px solid #e2e8f0;
     border-radius: 10px;
@@ -510,6 +511,166 @@ body {
     font-weight: 600;
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.045);
     transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+    white-space: nowrap;
+    text-align: center;
+}
+
+.personal-quick-menu {
+    border: 1px solid #e8edf3 !important;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.personal-quick-menu .card-body {
+    padding: 1.15rem;
+}
+
+.personal-quick-menu__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.personal-quick-menu__header h2 {
+    display: flex;
+    align-items: center;
+    color: #1f2937;
+}
+
+.personal-quick-menu__controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+@media (min-width: 992px) {
+    .personal-quick-menu .dashboard-quick-tiles--athlete {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+}
+
+@media (min-width: 576px) and (max-width: 991.98px) {
+    #personal-quick-menu .dashboard-quick-tiles.dashboard-quick-tiles--athlete {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile {
+    min-height: 64px;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid #e5eaf0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 3px 9px rgba(15, 23, 42, 0.055);
+}
+
+.personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__label {
+    flex: 1 1 auto;
+    gap: 0.35rem;
+    line-height: 1.25;
+}
+
+.personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__label > i {
+    display: inline-flex;
+    width: 2rem;
+    height: 2rem;
+    flex: 0 0 2rem;
+    align-items: center;
+    justify-content: center;
+    margin-right: 0.15rem !important;
+    border-radius: 0.65rem;
+    background: #fff3c9;
+    color: #8a6500;
+}
+
+.personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__value--arrow {
+    min-width: 1.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border-color: transparent;
+    background: #f3f5f8;
+    color: #64748b;
+}
+
+.personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile:hover .quick-tile__value--arrow,
+.personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile:focus-visible .quick-tile__value--arrow {
+    border-color: #efd477;
+    background: #fff3c9;
+    color: #765900;
+}
+
+@media (max-width: 575.98px) {
+    .personal-quick-menu .card-body {
+        padding: 0.85rem;
+    }
+
+    .personal-quick-menu__header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+        margin-bottom: 0.85rem;
+    }
+
+    .personal-quick-menu__controls {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .personal-quick-menu .quick-menu-control {
+        width: 100%;
+        min-width: 0;
+        min-height: 40px;
+        padding: 0.4rem 0.35rem;
+        font-size: 0.78rem;
+    }
+
+    #personal-quick-menu .dashboard-quick-tiles.dashboard-quick-tiles--athlete {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile {
+        min-height: 58px;
+        gap: 0.45rem;
+        padding: 0.5rem 0.55rem;
+        border-radius: 12px;
+    }
+
+    .personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__label {
+        gap: 0.3rem;
+        font-size: 0.8rem;
+        overflow-wrap: anywhere;
+    }
+
+    .personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__label > i {
+        width: 1.75rem;
+        height: 1.75rem;
+        flex-basis: 1.75rem;
+        border-radius: 0.55rem;
+    }
+
+    .personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__value--arrow {
+        display: none;
+    }
+
+    .personal-quick-menu .dashboard-quick-tiles--athlete .quick-tile__value:not(.quick-tile__value--arrow) {
+        min-width: 1.5rem;
+        height: 1.5rem;
+        padding: 0 0.3rem;
+    }
+}
+
+@media (max-width: 359.98px) {
+    #personal-quick-menu .dashboard-quick-tiles.dashboard-quick-tiles--athlete {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .personal-quick-menu .quick-menu-control:hover,
@@ -1393,6 +1554,7 @@ svg {
     html,
     body {
         overflow-x: hidden;
+        overflow-x: clip;
     }
 
     body {
@@ -1882,6 +2044,19 @@ body.dashboard-sidebar-layout .table-responsive {
         min-height: 28px;
         padding: .1rem .15rem !important;
         margin: 0 .05rem !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    body.dashboard-sidebar-layout .athlete-compact-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 1030;
+        margin-right: -1rem;
+        margin-left: -1rem;
+        border-radius: 0 0 12px 12px;
+        background: rgba(255, 255, 255, .98);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, .12);
     }
 }
 

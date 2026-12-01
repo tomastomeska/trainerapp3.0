@@ -724,6 +724,10 @@ renderHeader('Dashboard', false, true);
                 <span class="quick-tile__label"><i class="fas fa-lightbulb me-1"></i>Infokanál</span>
                 <span class="quick-tile__value"><?= (int)$unreadInfoCount ?></span>
             </a>
+            <a href="<?= BASE_URL ?>/coach_promo_events.php" class="quick-tile quick-tile-warning">
+                <span class="quick-tile__label"><i class="fas fa-bullhorn me-1"></i>Moje akce</span>
+                <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
+            </a>
             <a href="<?= BASE_URL ?>/exercises.php" class="quick-tile quick-tile-success">
                 <span class="quick-tile__label"><i class="fas fa-list me-1"></i>Cviky</span>
                 <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
@@ -795,6 +799,10 @@ renderHeader('Dashboard', false, true);
     <a href="<?= BASE_URL ?>/calendar.php" class="quick-tile quick-tile-warning">
         <span class="quick-tile__label"><i class="fas fa-calendar-alt me-1"></i>Žádosti kalendáře</span>
         <span class="quick-tile__value"><?= (int)$pendingCalendarRequestCount ?></span>
+    </a>
+    <a href="<?= BASE_URL ?>/coach_promo_events.php" class="quick-tile quick-tile-warning">
+        <span class="quick-tile__label"><i class="fas fa-bullhorn me-1"></i>Moje akce</span>
+        <span class="quick-tile__value"><i class="fas fa-chevron-right"></i></span>
     </a>
     <?php if ($coachSpecialTrainingEnabled): ?>
     <a href="<?= BASE_URL ?>/special_training.php" class="quick-tile quick-tile-info">

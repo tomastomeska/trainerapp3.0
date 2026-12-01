@@ -116,10 +116,14 @@ function getDB(): PDO {
 }
 
 function ensureSchemaUpgrades(PDO $pdo): void {
+    require_once __DIR__ . '/../includes/coach_contacts.php';
+    coachContactsEnsureSchema($pdo);
     require_once __DIR__ . '/../includes/dashboard_layout.php';
     dashboardLayoutEnsureSchema($pdo);
     require_once __DIR__ . '/../includes/payment_access.php';
     paymentAccessEnsureSchema($pdo);
+    require_once __DIR__ . '/../includes/coach_promo_events.php';
+    coachPromoEventsEnsureSchema($pdo);
 
     $pdo->exec(" 
         CREATE TABLE IF NOT EXISTS `app_event_log` (

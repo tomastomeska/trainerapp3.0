@@ -91,13 +91,38 @@ function diaryCountUpcomingReminders(PDO $pdo, string $ownerType, int $ownerId):
 
     $stmt = $pdo->prepare(
         'SELECT COUNT(*) FROM diary_reminders r
+         ' . diaryUpcomingReminderJoinSql() . '
          WHERE r.owner_type = ? AND r.owner_id = ?
-           AND (
-                (r.repeat_daily = 0 AND r.repeat_days = 0
-                    AND r.completed_at IS NULL AND r.remind_at >= NOW())
-                OR r.repeat_daily = 1 OR r.repeat_days > 0
-           )'
+           AND ' . diaryUpcomingReminderWhereSql()
     );
-    $stmt->execute([$ownerType, $ownerId]);
+    $stmt->execute([$ownerType, $ownerId, $ownerType, $ownerId]);
     return (int)$stmt->fetchColumn();
+}
+
+function diaryFetchUpcomingReminders(PDO $pdo, string $ownerType, int $ownerId, int $limit = 4): array
+{
+    if (!in_array($ownerType, ['athlete', 'coach'], true) || $ownerId < 1) {
+        throw new InvalidArgumentException('Invalid diary reminder owner.');
+    }
+    if ($limit < 1 || $limit > 100) {
+        throw new InvalidArgumentException('Invalid diary reminder limit.');
+    }
+    if (!diaryReminderSchemaReady($pdo)) {
+        return [];
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT r.id, r.title, r.repeat_daily, r.repeat_days,
+                t.name AS type_name,
+                COALESCE(next_occurrence.occurrence_at, r.remind_at) AS occurrence_at
+         FROM diary_reminders r
+         LEFT JOIN diary_reminder_types t ON t.id = r.type_id
+         ' . diaryUpcomingReminderJoinSql() . '
+         WHERE r.owner_type = ? AND r.owner_id = ?
+           AND ' . diaryUpcomingReminderWhereSql() . '
+         ORDER BY COALESCE(next_occurrence.occurrence_at, r.remind_at) ASC, r.id ASC
+         LIMIT ' . (int)$limit
+    );
+    $stmt->execute([$ownerType, $ownerId, $ownerType, $ownerId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }

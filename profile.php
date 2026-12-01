@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/surveys.php';
 require_once __DIR__ . '/includes/payment_access.php';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/push_settings.php';
+require_once __DIR__ . '/includes/coach_contacts.php';
 
 requireLogin();
 
@@ -212,16 +213,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email = trim($_POST['email'] ?? '');
             $bankAccountRaw = $_POST['bank_account'] ?? '';
             $bankAccount = normalizeBankAccountInput($bankAccountRaw);
+            $contacts = [];
+            try {
+                foreach (['contact_phone', 'contact_website', 'contact_facebook', 'contact_instagram', 'contact_other'] as $field) {
+                    $value = $_POST[$field] ?? '';
+                    if (!is_string($value)) {
+                        throw new InvalidArgumentException('Neplatný kontaktní údaj.');
+                    }
+                    $contacts[$field] = $field === 'contact_phone' ? coachContactPhone($value) : coachContactUrl($value);
+                }
+            } catch (InvalidArgumentException $e) {
+                $error = $e->getMessage();
+            }
 
-            if ($name === '') {
+            if ($error === null && $name === '') {
                 $error = 'Jméno nesmí být prázdné.';
-            } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            } elseif ($error === null && $email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $error = 'Zadejte platný e-mail.';
-            } elseif ($bankAccount === false) {
+            } elseif ($error === null && $bankAccount === false) {
                 $error = 'Zadejte platné číslo účtu (např. 123456789/0800 nebo IBAN).';
-            } else {
-                $pdo->prepare('UPDATE coaches SET name = ?, email = ?, bank_account = ? WHERE id = ?')
-                    ->execute([$name, $email ?: null, $bankAccount, $coachId]);
+            } elseif ($error === null) {
+                $pdo->prepare('UPDATE coaches SET name = ?, email = ?, bank_account = ?, contact_phone = ?, contact_website = ?, contact_facebook = ?, contact_instagram = ?, contact_other = ? WHERE id = ?')
+                    ->execute([$name, $email ?: null, $bankAccount, $contacts['contact_phone'], $contacts['contact_website'], $contacts['contact_facebook'], $contacts['contact_instagram'], $contacts['contact_other'], $coachId]);
                 $_SESSION['coach_name'] = $name;
                 flash('success', 'Profil byl aktualizován.');
                 redirect(BASE_URL . '/profile.php');
@@ -401,9 +414,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$stmtCoach = $pdo->prepare('SELECT id, username, name, email, bank_account, created_at FROM coaches WHERE id = ?');
+$stmtCoach = $pdo->prepare('SELECT id, username, name, email, bank_account, contact_phone, contact_website, contact_facebook, contact_instagram, contact_other, created_at FROM coaches WHERE id = ?');
 $stmtCoach->execute([$coachId]);
 $coach = $stmtCoach->fetch();
+if ($error !== null && ($_POST['action'] ?? '') === 'update_profile') {
+    foreach (['name', 'email', 'bank_account', 'contact_phone', 'contact_website', 'contact_facebook', 'contact_instagram', 'contact_other'] as $field) {
+        if (isset($_POST[$field]) && is_string($_POST[$field])) {
+            $coach[$field] = $_POST[$field];
+        }
+    }
+}
 
 $stats = [];
 
@@ -749,12 +769,12 @@ renderHeader('Můj profil', false, true);
 <section class="coach-profile-section" data-profile-section="basic_data" style="order: <?= (int)$profileOrderPositions['basic_data'] ?>">
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-dark text-white p-0">
-                <button class="coach-profile-card-toggle btn text-white text-start w-100 fw-bold p-3" type="button" data-bs-toggle="collapse" data-bs-target="#coachProfileBasicData" aria-expanded="false" aria-controls="coachProfileBasicData">
+                <button class="coach-profile-card-toggle btn text-white text-start w-100 fw-bold p-3" type="button" data-bs-toggle="collapse" data-bs-target="#coachProfileBasicData" aria-expanded="<?= $error !== null && ($_POST['action'] ?? '') === 'update_profile' ? 'true' : 'false' ?>" aria-controls="coachProfileBasicData">
                     <span><i class="fas fa-id-card me-2"></i>Základní údaje</span>
                     <i class="fas fa-chevron-down" aria-hidden="true"></i>
                 </button>
             </div>
-            <div class="collapse" id="coachProfileBasicData">
+            <div class="collapse<?= $error !== null && ($_POST['action'] ?? '') === 'update_profile' ? ' show' : '' ?>" id="coachProfileBasicData">
             <div class="card-body">
                 <form method="post" enctype="multipart/form-data" novalidate>
                     <?= csrfField() ?>
@@ -774,6 +794,18 @@ renderHeader('Můj profil', false, true);
                         <label class="form-label fw-semibold">E-mail</label>
                         <input type="email" name="email" class="form-control" value="<?= h($coach['email'] ?? '') ?>">
                     </div>
+
+                    <p class="form-text">Vyplněný e-mail a níže uvedené kontakty uvidí vaši sportovci na dashboardu vedle vašeho jména.</p>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="contactPhone">Telefon</label>
+                        <input id="contactPhone" type="tel" name="contact_phone" maxlength="64" class="form-control" value="<?= h($coach['contact_phone'] ?? '') ?>" placeholder="+420 123 456 789">
+                    </div>
+                    <?php foreach (['contact_website' => 'Internetová prezentace', 'contact_facebook' => 'Facebook', 'contact_instagram' => 'Instagram', 'contact_other' => 'Další sociální síť'] as $field => $label): ?>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="<?= h($field) ?>"><?= h($label) ?></label>
+                        <input id="<?= h($field) ?>" type="text" inputmode="url" name="<?= h($field) ?>" maxlength="500" class="form-control" value="<?= h($coach[$field] ?? '') ?>" placeholder="https://...">
+                    </div>
+                    <?php endforeach; ?>
 
                     <div class="mb-4">
                         <label class="form-label fw-semibold">Číslo účtu pro QR platbu</label>

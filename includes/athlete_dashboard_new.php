@@ -3,11 +3,13 @@
  * @var PDO $pdo
  * @var array $athlete
  * @var string $coachDisplayName
+ * @var array $coachContactLinks
  * @var bool $athletePaymentsEnabled Set by athlete_dashboard.php before this template is included.
  * @var bool $athleteSpecialTrainingEnabled
  * @var bool $mycoachAppUserCanAccess
  * @var bool $healthQuestionnaireAccessEnabled
  * @var array $athleteMedals
+ * @var array{schema_ready: bool, load_error: bool, entry_count: int, latest_measured_on: string|null, metrics: array} $athleteTransformationSummary
  * @var bool $showHealthQuestionnairePrompt
  * @var array|null $editingWeightLog
  * @var string $weightFormAction
@@ -31,6 +33,9 @@
  * @var string $supportQrNote
  * @var array{settings: array, latest: array, height: array}|null $calculatorProfile
  * @var int $diaryActiveReminderCount
+ * @var array $diaryActiveReminders
+ * @var bool $diaryReminderLoadError
+ * @var bool $diaryReminderSchemaReady
  * @var array{available_plans: array, preparing_plans: array, ready_count: int, locked_date: string|null, locked_days: int|null} $athletePlanNotice
  */
 require_once __DIR__ . '/dashboard_quick_menu.php';
@@ -45,12 +50,200 @@ foreach ($weightHistory as $weightLog) {
     }
 }
 $athleteProfilePhoto = photoUrl($athlete['photo'] ?? null, 'athletes');
+require_once __DIR__ . '/coach_promo_events.php';
+$coachPromoEvents = coachPromoEventsForAthlete($pdo, (int)($athlete['coach_id'] ?? 0));
 renderAthleteHeader('Profil sportovce', false, true, true);
 ?>
 
 <style>
+.coach-contact-icons .fa-facebook {
+    color: #1877f2;
+}
+
+.coach-contact-icons .fa-instagram {
+    color: #c13584;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+    .coach-contact-icons .fa-instagram {
+        background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
+}
+
 .athlete-dashboard-details {
     container-type: inline-size;
+}
+
+/* Miniatury akcí trenéra (desktop vpravo od jména trenéra, mobil pod ním) */
+.coach-promo-widget {
+    width: 100%;
+}
+
+@media (min-width: 768px) {
+    .coach-promo-widget {
+        width: 400px;
+        max-width: 100%;
+    }
+}
+
+.coach-promo-card {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 14px;
+    background: linear-gradient(145deg, #111111 0%, #1e1e1e 100%);
+    border: 1px solid #2b2b2b;
+    color: #fff;
+    text-decoration: none;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.coach-promo-card:hover,
+.coach-promo-card:focus {
+    color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.33);
+}
+
+.coach-promo-card__thumb {
+    flex: 0 0 auto;
+    width: 62px;
+    height: 62px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #262626;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.coach-promo-card__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.coach-promo-card__thumb i {
+    color: #ffc107;
+    font-size: 1.4rem;
+}
+
+.coach-promo-card__body {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: block;
+}
+
+.coach-promo-card__kicker {
+    display: block;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffc107;
+    font-weight: 800;
+}
+
+.coach-promo-card__title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-weight: 700;
+    font-size: 0.95rem;
+    line-height: 1.25;
+}
+
+.coach-promo-card__date {
+    display: block;
+    font-size: 0.78rem;
+    color: #e3c889;
+    margin-top: 0.15rem;
+}
+
+.coach-promo-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.55rem;
+    margin-top: 0.15rem;
+    color: #f8d77a;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.coach-promo-card__arrow {
+    color: #777;
+    flex: 0 0 auto;
+}
+
+/* All slides share one grid cell so the tallest card sets a stable height. */
+.coach-promo-widget .carousel-inner {
+    display: grid;
+}
+
+.coach-promo-widget .carousel-inner::after {
+    display: none;
+}
+
+.coach-promo-widget .carousel-item {
+    display: block;
+    grid-area: 1 / 1;
+    float: none;
+    min-width: 0;
+    margin-right: 0;
+    visibility: hidden;
+}
+
+.coach-promo-widget .carousel-item.active,
+.coach-promo-widget .carousel-item-next,
+.coach-promo-widget .carousel-item-prev {
+    visibility: visible;
+}
+
+.coach-promo-widget .carousel-item .coach-promo-card {
+    height: 100%;
+}
+
+.coach-promo-widget .carousel-indicators {
+    position: static;
+    margin: 0.45rem 0 0;
+}
+
+.coach-promo-widget .carousel-indicators [data-bs-target] {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #adb5bd;
+    border: 0;
+    opacity: 0.5;
+}
+
+.coach-promo-widget .carousel-indicators .active {
+    background: #ffc107;
+    opacity: 1;
+}
+
+@media (max-width: 767.98px) {
+    .coach-promo-sticky--fixed {
+        position: fixed;
+        right: 0;
+        left: 0;
+        z-index: 1025;
+        padding: 0.45rem 0.65rem 0.15rem;
+        background: rgba(241, 245, 249, 0.98);
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12);
+    }
+
+    .coach-promo-sticky-placeholder {
+        width: 100%;
+        visibility: hidden;
+        pointer-events: none;
+    }
 }
 
 .athlete-mobile-dashboard {
@@ -353,6 +546,186 @@ renderAthleteHeader('Profil sportovce', false, true, true);
     display: none;
 }
 
+.athlete-transformation-card {
+    overflow: hidden;
+    transition: box-shadow 160ms ease, transform 160ms ease;
+}
+
+.athlete-transformation-card:hover,
+.athlete-transformation-card:focus-visible {
+    color: #212529;
+    box-shadow: 0 0.5rem 1rem rgba(33, 37, 41, 0.14) !important;
+    transform: translateY(-2px);
+}
+
+.athlete-transformation-card:focus-visible {
+    outline: 3px solid rgba(255, 193, 7, 0.55);
+    outline-offset: 2px;
+}
+
+.athlete-transformation-card__body {
+    flex: 1 1 auto;
+}
+
+.athlete-transformation-card__intro {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+.athlete-transformation-card__icon {
+    display: inline-flex;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: 0 0 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #ffc107;
+    color: #212529;
+    font-size: 1.15rem;
+}
+
+.athlete-transformation-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 0.6rem;
+}
+
+.athlete-transformation-metric {
+    min-width: 0;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid #e5eaf0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.athlete-transformation-metric__label {
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.athlete-transformation-metric__value {
+    color: #1f2937;
+    font-size: 1.1rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.athlete-transformation-metric__change,
+.athlete-transformation-card__date {
+    color: #64748b;
+    font-size: 0.76rem;
+}
+
+.athlete-transformation-card__cta {
+    align-self: flex-start;
+    margin-top: auto;
+}
+
+.athlete-active-reminders .card-header {
+    padding: 0.7rem 0.9rem;
+}
+
+.athlete-active-reminders .card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.75rem;
+}
+
+.athlete-reminder-empty {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.35rem;
+}
+
+.athlete-reminder-empty__icon {
+    display: flex;
+    flex: 0 0 2.75rem;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #fff3c9;
+    color: #765900;
+}
+
+.athlete-reminder-preview {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid #e5eaf0;
+    border-radius: 10px;
+    background: #fff;
+    color: #212529;
+    text-decoration: none;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.athlete-reminder-preview:hover,
+.athlete-reminder-preview:focus-visible {
+    border-color: #e8c34f;
+    background: #fffaf0;
+    color: #212529;
+}
+
+.athlete-reminder-preview:focus-visible {
+    outline: 3px solid rgba(232, 195, 79, 0.45);
+    outline-offset: 2px;
+}
+
+.athlete-reminder-preview__time {
+    display: flex;
+    flex: 0 0 3.6rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3rem 0.25rem;
+    border-radius: 8px;
+    background: #fff3c9;
+    color: #765900;
+    line-height: 1.2;
+}
+
+.athlete-reminder-preview__time strong {
+    font-size: 0.85rem;
+}
+
+.athlete-reminder-preview__time span {
+    font-size: 0.72rem;
+}
+
+.athlete-reminder-preview__content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.athlete-reminder-preview__title {
+    display: block;
+    overflow: hidden;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.athlete-reminder-preview__type {
+    display: block;
+    color: #64748b;
+    font-size: 0.74rem;
+}
+
+@media (min-width: 768px) {
+    .athlete-transformation-card__body {
+        min-height: 9rem;
+    }
+}
+
 @media (max-width: 399.98px) {
     .medal-grid--preview .medal-card__title,
     .medal-grid--preview .medal-card__date {
@@ -404,14 +777,99 @@ renderAthleteHeader('Profil sportovce', false, true, true);
 }
 </style>
 
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h2 class="mb-0"><i class="fas fa-user me-2 text-warning"></i>Můj profil</h2>
-        <div class="small text-muted mt-1">
-            <i class="fas fa-user-tie me-1"></i>Trenér: <strong><?= h((string)($coachDisplayName ?: 'Trenér')) ?></strong>
+        <div class="small text-muted mt-1 d-flex align-items-center flex-wrap gap-2">
+            <span><i class="fas fa-user-tie me-1"></i>Trenér: <?php renderCoachContacts($coachDisplayName ?: 'Trenér', $coachContactLinks); ?></span>
+            <?php if (count($coachPromoEvents) > 1): ?>
+            <a href="<?= BASE_URL ?>/athlete_promo_events.php" class="btn btn-outline-warning btn-sm fw-semibold d-none d-lg-inline-flex">
+                <i class="fas fa-list-ul me-1"></i>Všechny akce trenéra
+            </a>
+            <?php endif; ?>
         </div>
     </div>
+    <?php if (!empty($coachPromoEvents)): ?>
+    <div class="coach-promo-widget">
+       <div class="coach-promo-sticky">
+        <?php if (count($coachPromoEvents) > 1): ?>
+        <div id="coachPromoEventsCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="6000" data-bs-touch="true">
+            <div class="carousel-inner">
+                <?php foreach ($coachPromoEvents as $promoIndex => $promoEvent): ?>
+                <div class="carousel-item <?= $promoIndex === 0 ? 'active' : '' ?>">
+                    <?php renderCoachPromoEventMiniCard($promoEvent); ?>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="carousel-indicators">
+                <?php foreach ($coachPromoEvents as $promoIndex => $promoEvent): ?>
+                <button type="button" data-bs-target="#coachPromoEventsCarousel" data-bs-slide-to="<?= $promoIndex ?>"
+                        class="<?= $promoIndex === 0 ? 'active' : '' ?>" aria-label="Akce <?= $promoIndex + 1 ?>"
+                        <?= $promoIndex === 0 ? 'aria-current="true"' : '' ?>></button>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php else: ?>
+        <?php renderCoachPromoEventMiniCard($coachPromoEvents[0]); ?>
+        <?php endif; ?>
+        </div>
+        <?php if (count($coachPromoEvents) > 1): ?>
+        <div class="text-end mt-2 d-lg-none">
+            <a href="<?= BASE_URL ?>/athlete_promo_events.php" class="btn btn-outline-warning btn-sm fw-semibold">
+                <i class="fas fa-list-ul me-1"></i>Všechny akce trenéra
+            </a>
+        </div>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
 </div>
+<script>
+(() => {
+    const promoBanner = document.querySelector('.coach-promo-sticky');
+    const topbar = document.querySelector('.athlete-compact-topbar');
+    if (!promoBanner || !topbar) return;
+
+    const mobileViewport = window.matchMedia('(max-width: 767.98px)');
+    let placeholder = null;
+
+    const setFixed = (fixed) => {
+        if (fixed && !placeholder) {
+            placeholder = document.createElement('div');
+            placeholder.className = 'coach-promo-sticky-placeholder';
+            promoBanner.parentNode.insertBefore(placeholder, promoBanner);
+            promoBanner.classList.add('coach-promo-sticky--fixed');
+            placeholder.style.height = `${promoBanner.offsetHeight}px`;
+        } else if (!fixed && placeholder) {
+            promoBanner.classList.remove('coach-promo-sticky--fixed');
+            promoBanner.style.removeProperty('top');
+            placeholder.remove();
+            placeholder = null;
+        }
+    };
+
+    const updatePromoPosition = () => {
+        if (!mobileViewport.matches) {
+            setFixed(false);
+            return;
+        }
+
+        const topbarBottom = topbar.getBoundingClientRect().bottom;
+        const naturalTop = placeholder
+            ? placeholder.getBoundingClientRect().top + window.scrollY
+            : promoBanner.getBoundingClientRect().top + window.scrollY;
+        const shouldFix = window.scrollY >= naturalTop - topbarBottom;
+        setFixed(shouldFix);
+        if (shouldFix) {
+            promoBanner.style.top = `${topbarBottom}px`;
+            placeholder.style.height = `${promoBanner.offsetHeight}px`;
+        }
+    };
+
+    window.addEventListener('scroll', updatePromoPosition, { passive: true });
+    window.addEventListener('resize', updatePromoPosition);
+    updatePromoPosition();
+})();
+</script>
 
 <?php require __DIR__ . '/athlete_subscription_alert.php'; ?>
 
@@ -520,19 +978,61 @@ renderAthleteHeader('Profil sportovce', false, true, true);
     </section>
 <?php endif; ?>
 
-<?php if ($diaryActiveReminderCount > 0): ?>
-<a href="<?= BASE_URL ?>/diary.php" class="card bg-warning-subtle border border-warning-subtle shadow-sm mb-4 text-decoration-none text-dark">
-    <div class="card-body d-flex align-items-center justify-content-between gap-3">
-        <span class="fw-bold"><i class="fas fa-bell me-2 text-warning" aria-hidden="true"></i>Aktivní připomínky</span>
+<div class="row g-4 mb-4">
+<div class="col-12 col-lg-6">
+<section class="card border-0 shadow-sm h-100 athlete-active-reminders" aria-labelledby="athlete-active-reminders-title">
+    <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between gap-2">
         <span class="d-flex align-items-center gap-2">
-            <strong class="badge rounded-pill text-bg-warning fs-6"><?= (int)$diaryActiveReminderCount ?></strong>
-            <i class="fas fa-chevron-right text-muted" aria-hidden="true"></i>
+            <span id="athlete-active-reminders-title"><i class="fas fa-bell me-2 text-warning" aria-hidden="true"></i>Aktivní připomínky</span>
+            <?php if (!$diaryReminderLoadError && $diaryReminderSchemaReady): ?>
+                <span class="badge rounded-pill text-bg-warning"><?= (int)$diaryActiveReminderCount ?></span>
+            <?php endif; ?>
         </span>
+        <a href="<?= BASE_URL ?>/diary.php" class="btn btn-warning btn-sm fw-semibold">Diář</a>
     </div>
-</a>
-<?php endif; ?>
+    <div class="card-body">
+        <?php if ($diaryReminderLoadError): ?>
+            <div class="small text-danger">Připomínky se nepodařilo načíst. Zkuste otevřít diář.</div>
+        <?php elseif (!$diaryReminderSchemaReady): ?>
+            <div class="small text-muted">Diář zatím není připraven. Více informací najdete v diáři.</div>
+        <?php elseif ($diaryActiveReminderCount === 0): ?>
+            <div class="athlete-reminder-empty">
+                <span class="athlete-reminder-empty__icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></span>
+                <div>
+                    <div class="fw-semibold">Nemáte žádné aktivní připomínky</div>
+                    <div class="small text-muted">Důležité věci si můžete připomenout v diáři.</div>
+                </div>
+            </div>
+        <?php else: ?>
+            <?php foreach (array_slice($diaryActiveReminders, 0, 3) as $reminder): ?>
+                <?php $occurrenceTimestamp = strtotime((string)$reminder['occurrence_at']); ?>
+                <a class="athlete-reminder-preview" href="<?= BASE_URL ?>/diary.php">
+                    <span class="athlete-reminder-preview__time">
+                        <strong><?= h(date('j. n.', $occurrenceTimestamp)) ?></strong>
+                        <span><?= h(date('H:i', $occurrenceTimestamp)) ?></span>
+                    </span>
+                    <span class="athlete-reminder-preview__content">
+                        <span class="athlete-reminder-preview__title"><?= h((string)$reminder['title']) ?></span>
+                        <span class="athlete-reminder-preview__type"><?= h((string)($reminder['type_name'] ?? 'Ostatní')) ?></span>
+                    </span>
+                    <i class="fas fa-chevron-right text-muted" aria-hidden="true"></i>
+                </a>
+            <?php endforeach; ?>
+            <?php if ($diaryActiveReminderCount > 3): ?>
+                <a class="small fw-semibold text-decoration-none px-1" href="<?= BASE_URL ?>/diary.php">
+                    Zobrazit všechny (+<?= (int)$diaryActiveReminderCount - 3 ?>)
+                </a>
+            <?php endif; ?>
+            <?php if (!$diaryActiveReminders): ?>
+                <div class="small text-muted">Připomínky se mezitím změnily. Obnovte prosím stránku.</div>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div>
+</section>
+</div>
 
-<div class="card border-0 shadow-sm mb-4 athlete-desktop-only">
+<div class="col-12 col-lg-6 athlete-desktop-only">
+<div class="card border-0 shadow-sm h-100">
     <div class="card-header bg-dark text-white"><i class="fas fa-calendar-check me-2"></i>Plán tréninků</div>
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
@@ -557,8 +1057,10 @@ renderAthleteHeader('Profil sportovce', false, true, true);
         </div>
     </div>
 </div>
+</div>
 
-<section class="card border-0 shadow-sm mb-4 athlete-dashboard-medals" aria-labelledby="athlete-medals-title">
+<div class="col-12 col-lg-6">
+<section class="card border-0 shadow-sm h-100 athlete-dashboard-medals" aria-labelledby="athlete-medals-title">
     <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center gap-2 flex-wrap">
         <span id="athlete-medals-title"><i class="fas fa-medal me-2 text-warning"></i>Moje ocenění</span>
         <a href="<?= BASE_URL ?>/athlete_medals.php" class="btn btn-warning btn-sm fw-semibold">Všechny medaile</a>
@@ -575,25 +1077,80 @@ renderAthleteHeader('Profil sportovce', false, true, true);
         </div>
     </div>
 </section>
+</div>
 
+<div class="col-12 col-lg-6">
 <a href="<?= BASE_URL ?>/athlete_transformation.php"
-   class="card border-0 shadow-sm mb-4 text-decoration-none text-dark athlete-mobile-summary-card athlete-mobile-transformation-card"
+   class="card border-0 shadow-sm h-100 text-decoration-none text-dark athlete-transformation-card"
    aria-label="Otevřít stránku Moje proměna v čase">
-    <span class="athlete-mobile-summary-card__head athlete-mobile-transformation-head">
-        <span><i class="fas fa-chart-line me-2 text-warning" aria-hidden="true"></i>Vaše osobní časová osa</span>
+    <span class="card-header bg-dark text-white d-flex justify-content-between align-items-center gap-2">
+        <span><i class="fas fa-chart-line me-2 text-warning" aria-hidden="true"></i>Moje proměna v čase</span>
         <i class="fas fa-chevron-right text-warning" aria-hidden="true"></i>
     </span>
-    <div class="card-body d-flex align-items-center gap-3 p-3 p-md-4">
-        <span class="d-flex align-items-center justify-content-center rounded-circle bg-warning text-dark flex-shrink-0"
-              style="width:48px;height:48px;font-size:1.25rem">
-            <i class="fas fa-chart-line" aria-hidden="true"></i>
-        </span>
-        <span class="flex-grow-1">
-            <span class="d-block fs-5 fw-bold">Moje proměna v čase</span>
-            <span class="d-block small text-muted">Fotografie a měření vašeho vývoje na jednom místě.</span>
-        </span>
-    </div>
+    <span class="card-body athlete-transformation-card__body d-flex flex-column gap-3 p-3 p-md-4">
+        <?php if ($athleteTransformationSummary['load_error']): ?>
+            <span class="athlete-transformation-card__intro">
+                <span class="athlete-transformation-card__icon"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>
+                <span>
+                    <span class="d-block fw-bold">Přehled se nepodařilo načíst</span>
+                    <span class="d-block small text-muted">Otevřete časovou osu a zkuste to znovu.</span>
+                </span>
+            </span>
+            <span class="btn btn-outline-dark btn-sm athlete-transformation-card__cta">Otevřít časovou osu</span>
+        <?php elseif (!$athleteTransformationSummary['schema_ready']): ?>
+            <span class="athlete-transformation-card__intro">
+                <span class="athlete-transformation-card__icon"><i class="fas fa-chart-line" aria-hidden="true"></i></span>
+                <span>
+                    <span class="d-block fw-bold">Proměna zatím není připravena</span>
+                    <span class="d-block small text-muted">Podívejte se na svůj přehled proměny v čase.</span>
+                </span>
+            </span>
+            <span class="btn btn-outline-dark btn-sm athlete-transformation-card__cta">Otevřít časovou osu</span>
+        <?php elseif ($athleteTransformationSummary['entry_count'] === 0): ?>
+            <span class="athlete-transformation-card__intro">
+                <span class="athlete-transformation-card__icon"><i class="fas fa-chart-line" aria-hidden="true"></i></span>
+                <span>
+                    <span class="d-block fw-bold">Zachyťte svůj první pokrok</span>
+                    <span class="d-block small text-muted">Přidejte váhu nebo obvody a při dalším měření uvidíte, jak se váš vývoj mění.</span>
+                </span>
+            </span>
+            <span class="btn btn-warning btn-sm fw-bold athlete-transformation-card__cta">Přidat první záznam</span>
+        <?php else: ?>
+            <?php
+            $transformationEntryCount = (int)$athleteTransformationSummary['entry_count'];
+            $transformationEntryLabel = $transformationEntryCount === 1
+                ? 'záznam'
+                : ($transformationEntryCount < 5 ? 'záznamy' : 'záznamů');
+            ?>
+            <span class="athlete-transformation-card__date">
+                <?= $transformationEntryCount ?> <?= $transformationEntryLabel ?>
+                · poslední <?= h(date('j. n. Y', strtotime((string)$athleteTransformationSummary['latest_measured_on']))) ?>
+            </span>
+            <?php if ($athleteTransformationSummary['metrics']): ?>
+                <span class="athlete-transformation-metrics">
+                    <?php foreach ($athleteTransformationSummary['metrics'] as $metric): ?>
+                        <?php
+                        $change = $metric['change'];
+                        $changeLabel = $change === null
+                            ? 'První naměřená hodnota'
+                            : (($change > 0 ? '+' : '') . number_format((float)$change, 1, ',', ' ') . ' ' . $metric['unit'] . ' od začátku');
+                        ?>
+                        <span class="athlete-transformation-metric">
+                            <span class="d-block athlete-transformation-metric__label"><?= h($metric['label']) ?></span>
+                            <span class="d-block athlete-transformation-metric__value"><?= number_format((float)$metric['value'], 1, ',', ' ') ?> <?= h($metric['unit']) ?></span>
+                            <span class="d-block athlete-transformation-metric__change"><?= h($changeLabel) ?></span>
+                        </span>
+                    <?php endforeach; ?>
+                </span>
+            <?php else: ?>
+                <span class="small text-muted">V záznamech zatím nejsou uložené měřitelné údaje. Můžete je doplnit na stránce proměny.</span>
+            <?php endif; ?>
+            <span class="btn btn-outline-dark btn-sm athlete-transformation-card__cta">Otevřít časovou osu</span>
+        <?php endif; ?>
+    </span>
 </a>
+</div>
+</div>
 
 <div class="d-md-none mb-4 athlete-mobile-dashboard">
     <div class="athlete-mobile-summary-card mb-3 athlete-mobile-profile-photo">
@@ -934,7 +1491,7 @@ renderAthleteHeader('Profil sportovce', false, true, true);
                     <tr><td class="text-muted fw-semibold" style="width:45%">Jméno</td><td><a href="<?= BASE_URL ?>/athlete_profile_edit.php" class="text-decoration-none fw-semibold"><?= h(trim((string)$athlete['first_name'] . ' ' . (string)$athlete['last_name'])) ?></a> <span class="text-muted">(ID: <?= (int)$athleteId ?>)</span></td></tr>
                     <tr><td class="text-muted fw-semibold">E-mail</td><td><?= h((string)$athlete['email']) ?></td></tr>
                     <tr><td class="text-muted fw-semibold">Telefon</td><td><?= h((string)($athlete['phone_contact'] ?? '')) ?: '–' ?></td></tr>
-                    <tr><td class="text-muted fw-semibold">Trenér</td><td><?= h((string)($athlete['coach_name'] ?: $athlete['coach_username'])) ?></td></tr>
+                    <tr><td class="text-muted fw-semibold">Trenér</td><td><?php renderCoachContacts($coachDisplayName ?: 'Trenér', $coachContactLinks); ?></td></tr>
                     <tr><td class="text-muted fw-semibold">Datum narození</td><td><?= !empty($athlete['birth_date']) ? formatDate((string)$athlete['birth_date']) : '–' ?></td></tr>
                     <tr><td class="text-muted fw-semibold">Aktuální váha</td><td><?= $weightStats['current_weight'] !== null ? number_format((float)$weightStats['current_weight'], 1, ',', '') . ' kg' : '–' ?></td></tr>
                 </table>

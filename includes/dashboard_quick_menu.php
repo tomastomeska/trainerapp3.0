@@ -155,9 +155,9 @@ function renderDashboardQuickMenu(string $role, int $userId, string $tiles): voi
     ?>
     <section id="personal-quick-menu" class="personal-quick-menu card border-0 shadow-sm mb-3">
         <div class="card-body p-3">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                <h2 class="small text-uppercase fw-bold text-muted mb-0">Rychlé menu</h2>
-                <div class="d-flex flex-wrap gap-2">
+            <div class="personal-quick-menu__header">
+                <h2 class="h6 fw-bold mb-0"><i class="fas fa-bolt me-2 text-warning" aria-hidden="true"></i>Rychlé menu</h2>
+                <div class="personal-quick-menu__controls">
                     <button class="btn btn-sm quick-menu-control" type="button" data-bs-toggle="collapse" data-bs-target="#quick-menu-all" aria-controls="quick-menu-all" aria-expanded="false">Všechny funkce</button>
                     <button class="btn btn-sm quick-menu-control" type="button" data-bs-toggle="collapse" data-bs-target="#quick-menu-editor" aria-controls="quick-menu-editor" aria-expanded="false"<?= !$available ? ' disabled' : '' ?>>Upravit menu</button>
                 </div>
